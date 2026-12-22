@@ -36,13 +36,17 @@ h1{font-size:26px;margin:0 0 6px;letter-spacing:.5px}
 .live{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#12161c;border:1px solid var(--line);border-left:3px solid #9ece6a;border-radius:8px;padding:9px 14px;margin-bottom:24px;font-size:13px;color:var(--dim)}
 .dot{width:8px;height:8px;border-radius:50%;background:#9ece6a;box-shadow:0 0 0 3px rgba(158,206,106,.15)}
 .live b{color:var(--tx)}
-.verdict{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--s);border-radius:10px;padding:16px 20px;margin-bottom:26px;font-size:15px}
+.verdict{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--s);border-radius:10px;padding:16px 20px;margin-bottom:26px;font-size:15px;white-space:pre-wrap}
 h2{font-size:19px;margin:34px 0 4px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .tag{font-size:12px;padding:3px 9px;border-radius:5px;font-weight:600;letter-spacing:.5px}
 .tag.s{background:rgba(122,162,247,.15);color:var(--s);border:1px solid rgba(122,162,247,.4)}
 .tag.a{background:rgba(224,175,104,.15);color:var(--a);border:1px solid rgba(224,175,104,.4)}
 .tag.b{background:rgba(158,206,106,.15);color:var(--b);border:1px solid rgba(158,206,106,.4)}
 .meta{color:var(--dim);font-size:13.5px;margin:0 0 14px}
+.head{color:var(--tx);font-size:14.5px;margin:4px 0 6px;line-height:1.65}
+.head b{color:var(--tx);font-weight:600}
+.reson{color:var(--dim);font-size:13.5px;margin:0 0 8px;line-height:1.65}
+.reson b{color:var(--tx);font-weight:600}
 figure{margin:0 0 10px}
 img{width:100%;max-width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:10px;background:#fff}
 figcaption{color:var(--dim);font-size:13px;margin:8px 0 26px;padding-left:2px}
@@ -109,8 +113,14 @@ def inner_html(cfg):
         p.append('<h2>最近一次命中轮 · %s</h2>' % hit_round["time"])
         p.append('<div class="meta">%s</div>' % hit_round.get("verdict", ""))
         for h in hit_round["hits"]:
-            p.append('<h2><span class="tag %s">%s</span> %s · %s</h2>'
-                     % (h["tag"].lower(), h["tag_text"], h["sym"], h["cls"]))
+            p.append('<h2><span class="tag %s">%s</span> %s</h2>'
+                     % (h["tag"].lower(), h["tag_text"], h["sym"]))
+            head = h.get("head", "")
+            if head:
+                p.append('<div class="head">%s</div>' % head)
+            reson = h.get("reson", "")
+            if reson:
+                p.append('<div class="reson">%s</div>' % reson)
             note = h.get("cls_note", "")
             p.append('<div class="meta">币种身份：%s%s</div>' % (h["cls"], ("，" + note) if note else ""))
             p.append('<div class="meta">%s</div>' % h.get("meta", ""))
