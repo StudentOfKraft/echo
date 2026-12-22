@@ -155,7 +155,7 @@ function decrypt(rawBits){
   }).then(function(buf){ return new TextDecoder().decode(buf); });
 }
 function show(html){
-  document.title='双形态雷达';
+  document.title='多形态雷达';
   var app=document.getElementById('app');
   app.innerHTML=html; app.style.display='block';
   document.getElementById('lock').style.display='none';
@@ -233,9 +233,9 @@ def main():
     page.append('<meta name="viewport" content="width=device-width,initial-scale=1">')
     page.append('<meta http-equiv="refresh" content="%d">' % secs)
     page.append('<meta name="robots" content="noindex,nofollow">')
-    page.append('<title>双形态雷达 · 加密页</title>')
+    page.append('<title>多形态雷达 · 加密页</title>')
     page.append('<style>%s</style></head>\n<body>' % CSS)
-    page.append('<div id="lock"><h2>双形态雷达</h2>'
+    page.append('<div id="lock"><h2>多形态雷达</h2>'
                 '<p>此页内容已加密，输入密码查看</p>'
                 '<input id="pw" type="password" autocomplete="current-password" placeholder="密码">'
                 '<button id="go">解锁</button><div id="msg"></div>'
