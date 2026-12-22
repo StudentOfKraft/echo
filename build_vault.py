@@ -11,13 +11,16 @@
   python3 build_vault.py                 # 使用默认密码
   python3 build_vault.py "新密码"          # 换密码
 """
-import base64, io, json, os, sys, datetime
+import base64, io, json, os, sys, datetime, shutil, re
 from hashlib import pbkdf2_hmac
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CHARTS = "/home/user/Doubao/chats/38458604022537986/K线图_双形态雷达"
+ARCHIVE_DIR = os.path.join(ROOT, "archive")
+REPO = "StudentOfKraft/echo"          # 公开仓库（历史快照链接用）
+MAX_ARCHIVE = 96                      # 快照最多保留 96 个（约 4 天，按每小时一轮）
 DEFAULT_PW = "Radar@2026"
 ITER = 250000
 SALT = bytes.fromhex("9f1c3a72d84be6055137af92c0de48b1")   # 固定盐（不随轮次变化，保证旧密钥仍可用）
@@ -80,6 +83,77 @@ def b64img(path, width=1400, quality=82):
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
+def ts_label(time_str):
+    """'2026-12-22 15:13 CST' -> '20261222_1513'"""
+    m = re.match(r"(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})", time_str)
+    if m:
+        return "".join(m.groups())
+    return re.sub(r"[^0-9]", "", time_str)
+
+
+def human_label(fn):
+    """'20261222_1513' -> '2026-12-22 15:13'"""
+    m = re.match(r"(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})", fn)
+    if m:
+        return "%s-%s-%s %s:%s" % m.groups()
+    return fn
+
+
+def archive_links():
+    """返回 [(人读时间, htmlpreview 链接), ...] 新→旧。"""
+    if not os.path.isdir(ARCHIVE_DIR):
+        return []
+    files = sorted([f for f in os.listdir(ARCHIVE_DIR) if f.endswith(".html")], reverse=True)
+    out = []
+    for f in files:
+        label = human_label(f.replace(".html", ""))
+        url = ("https://htmlpreview.github.io/?https://github.com/%s/blob/main/archive/%s"
+               % (REPO, f))
+        out.append((label, url))
+    return out
+
+
+def _ts_file():
+    return os.path.join(ARCHIVE_DIR, ".current_ts")
+
+
+def archive_previous(cfg):
+    """把当前磁盘上的 index.html 存成带时间戳的历史快照（标签 = 它当时展示的那一轮）。"""
+    index_path = os.path.join(ROOT, "index.html")
+    os.makedirs(ARCHIVE_DIR, exist_ok=True)
+    label = None
+    if os.path.exists(_ts_file()):
+        label = open(_ts_file(), encoding="utf-8").read().strip()
+    elif os.path.exists(index_path):
+        rounds = cfg.get("rounds", [])
+        if rounds:
+            label = ts_label(rounds[0]["time"])
+    if label and os.path.exists(index_path):
+        dest = os.path.join(ARCHIVE_DIR, label + ".html")
+        if not os.path.exists(dest):
+            shutil.copyfile(index_path, dest)
+            _prune_archive()
+            return dest
+    return None
+
+
+def save_ts(cfg):
+    rounds = cfg.get("rounds", [])
+    if not rounds:
+        return
+    with open(_ts_file(), "w", encoding="utf-8") as f:
+        f.write(ts_label(rounds[0]["time"]))
+
+
+def _prune_archive():
+    files = sorted([f for f in os.listdir(ARCHIVE_DIR) if f.endswith(".html")])
+    for f in files[:-MAX_ARCHIVE]:
+        try:
+            os.remove(os.path.join(ARCHIVE_DIR, f))
+        except OSError:
+            pass
+
+
 def inner_html(cfg):
     rounds = cfg["rounds"]
     newest = rounds[0]
@@ -135,6 +209,14 @@ def inner_html(cfg):
         for it in cfg["focus"]:
             p.append('<div><b>%s</b> %s</div>' % (it["sym"], it["line"]))
             p.append('<div style="color:#9aa4b5">%s</div>' % it["note"])
+        p.append('</div>')
+
+    links = archive_links()
+    if links:
+        p.append('<h2>历史快照</h2><div class="hist">')
+        p.append('<span>以下为过往每轮的完整快照，点开后在弹窗输入密码即可回看那一刻的状态（密码与当前页一致）：</span>')
+        for label, url in links:
+            p.append('<span>· <a href="%s" target="_blank" rel="noopener" style="color:#7aa2f7">%s</a></span>' % (url, label))
         p.append('</div>')
 
     p.append('<footer>数据源：BnProxy 网关 → 币安 fapi（/fapi/v1/klines、/fapi/v1/ticker/24hr）。图：14×7.6 in、dpi 200、白底，1h 最近 200 根、15m 最近 192 根，EMA200 各按 500 根递推。'
@@ -227,6 +309,8 @@ def main():
         cfg = json.load(f)
     cfg["generated_at"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M CST")
 
+    archived = archive_previous(cfg)
+
     html_inner = inner_html(cfg)
     key = pbkdf2_hmac("sha256", pw.encode(), SALT, ITER, dklen=32)
     ct = AESGCM(key).encrypt(IV, html_inner.encode(), None)
@@ -258,8 +342,12 @@ def main():
     out = os.path.join(ROOT, "index.html")
     with open(out, "w", encoding="utf-8") as f:
         f.write("\n".join(page))
+    save_ts(cfg)
     size = os.path.getsize(out)
     print("wrote %s  %.2f MB | 明文内部 %.0f KB | 密码=%s" % (out, size / 1048576, len(html_inner.encode()) / 1024, pw))
+    if archived:
+        print("archived previous snapshot -> %s" % archived)
+    print("archive count: %d" % len(archive_links()))
 
 
 if __name__ == "__main__":
