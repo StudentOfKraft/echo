@@ -87,7 +87,7 @@ def ts_label(time_str):
     """'2026-12-22 15:13 CST' -> '20261222_1513'"""
     m = re.match(r"(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})", time_str)
     if m:
-        return "".join(m.groups())
+        return "%s%s%s_%s%s" % m.groups()
     return re.sub(r"[^0-9]", "", time_str)
 
 
