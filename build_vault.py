@@ -58,6 +58,10 @@ figcaption{color:var(--dim);font-size:13px;margin:8px 0 26px;padding-left:2px}
 .kv b{color:var(--tx)}
 .hist{color:var(--dim);font-size:13.5px;margin:8px 0 26px}
 .hist span{display:block;margin:3px 0}
+.archwall{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 26px}
+.archwall .aw-intro{flex:0 0 100%;color:var(--dim);font-size:13.5px;line-height:1.6;margin-bottom:2px}
+.archwall a.aw-link{display:inline-block;padding:4px 11px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:#9db8f5;font-size:12.5px;line-height:1.6;white-space:nowrap;text-decoration:none}
+.archwall a.aw-link:hover{border-color:#3d5a99;background:#1a2336;color:#cfe0ff}
 footer{color:#5f6878;font-size:12.5px;border-top:1px solid var(--line);padding-top:16px;margin-top:44px}
 #lock{max-width:520px;margin:14vh auto;padding:34px 28px;background:#171a21;border:1px solid #262b36;border-radius:14px;text-align:center}
 #lock h2{justify-content:center;font-size:21px;margin:0 0 8px}
@@ -213,10 +217,10 @@ def inner_html(cfg):
 
     links = archive_links()
     if links:
-        p.append('<h2>历史快照</h2><div class="hist">')
-        p.append('<span>以下为过往每轮的完整快照，点开后在弹窗输入密码即可回看那一刻的状态（密码与当前页一致）：</span>')
+        p.append('<h2>历史快照</h2><div class="archwall">')
+        p.append('<div class="aw-intro">以下为过往每轮的完整快照，点开后在弹窗输入密码即可回看那一刻的状态（密码与当前页一致）；标签横向排列、自动换行：</div>')
         for label, url in links:
-            p.append('<span>· <a href="%s" target="_blank" rel="noopener" style="color:#7aa2f7">%s</a></span>' % (url, label))
+            p.append('<a class="aw-link" href="%s" target="_blank" rel="noopener">%s</a>' % (url, label))
         p.append('</div>')
 
     p.append('<footer>数据源：BnProxy 网关 → 币安 fapi（/fapi/v1/klines、/fapi/v1/ticker/24hr）。图：14×7.6 in、dpi 200、白底，1h 最近 200 根、15m 最近 192 根，EMA200 各按 500 根递推。'
