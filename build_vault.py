@@ -12,7 +12,6 @@
   python3 build_vault.py "新密码"          # 换密码
 """
 import base64, io, json, os, sys, datetime, shutil, re
-from html import escape as html_escape
 from hashlib import pbkdf2_hmac
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from PIL import Image
@@ -22,7 +21,6 @@ CHARTS = "/home/user/Doubao/chats/38458604022537986/K线图_双形态雷达"
 ARCHIVE_DIR = os.path.join(ROOT, "archive")
 REPO = "StudentOfKraft/echo"          # 公开仓库（历史快照链接用）
 MAX_ARCHIVE = 20                      # 快照只保留最新 20 个；旧快照可在 Git 历史中找回
-RECENT_ROUNDS = 10                    # 主页面默认展示最近 10 轮，更早轮次折叠
 DEFAULT_PW = "Radar@2026"
 ITER = 250000
 SALT = bytes.fromhex("9f1c3a72d84be6055137af92c0de48b1")   # 固定盐（不随轮次变化，保证旧密钥仍可用）
@@ -60,19 +58,6 @@ figcaption{color:var(--dim);font-size:13px;margin:8px 0 26px;padding-left:2px}
 .kv b{color:var(--tx)}
 .hist{color:var(--dim);font-size:13.5px;margin:8px 0 26px}
 .hist span{display:block;margin:3px 0}
-.roundlist{margin:8px 0 22px}
-details.round{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:8px 0}
-details.round>summary{cursor:pointer;list-style:none;display:flex;gap:10px;align-items:baseline;font-size:13.5px;line-height:1.55}
-details.round>summary::-webkit-details-marker{display:none}
-details.round>summary::before{content:"▸";color:var(--s);flex:0 0 auto;transition:transform .15s}
-details.round[open]>summary::before{content:"▾"}
-.rt{color:var(--s);font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
-.rs{color:var(--dim)}
-details.round[open]>summary{color:var(--tx);margin-bottom:10px}
-details.round .verdict{margin:0;font-size:13.5px;padding:12px 14px}
-details.older>summary,details.archbox>summary{display:block;color:#cfe0ff;border:1px dashed #3d5a99;background:#12161c;border-radius:10px;padding:11px 14px;font-size:14px}
-details.older[open]>summary,details.archbox[open]>summary{margin-bottom:10px}
-.oldcards summary{font-weight:600;color:var(--a)}
 .archwall{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 26px}
 .archwall .aw-intro{flex:0 0 100%;color:var(--dim);font-size:13.5px;line-height:1.6;margin-bottom:2px}
 .archwall a.aw-link{display:inline-block;padding:4px 11px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:#9db8f5;font-size:12.5px;line-height:1.6;white-space:nowrap;text-decoration:none}
@@ -173,38 +158,6 @@ def _prune_archive():
             pass
 
 
-def _round_summary(r):
-    """折叠列表中每轮只保留一到三行摘要，避免手机端页面过长。"""
-    chips = r.get("chips") or []
-    if chips:
-        return "；".join(str(c) for c in chips[:3])
-    hits = r.get("hits") or []
-    if hits:
-        names = "、".join(str(h.get("sym", "")).replace("USDT", "") for h in hits)
-        return "结构化命中 %d 个（%s）" % (len(hits), names)
-    text = re.sub(r"\s+", " ", str(r.get("verdict", "")).strip())
-    if not text:
-        return "无命中"
-    return text[:180] + ("…" if len(text) > 180 else "")
-
-
-def _short_time(time_str):
-    m = re.match(r"\d{4}-(\d{2}-\d{2})\s+(\d{2}:\d{2})", str(time_str or ""))
-    return ("%s %s" % m.groups()) if m else str(time_str or "")
-
-
-def render_round(r):
-    summary = html_escape(_round_summary(r))
-    verdict = html_escape(str(r.get("verdict", "")).strip() or "本轮无详细文字记录。")
-    return (
-        '<details class="round">'
-        '<summary><span class="rt">%s</span><span class="rs">%s</span></summary>'
-        '<div class="verdict">%s</div>'
-        "</details>"
-        % (html_escape(_short_time(r.get("time"))), summary, verdict)
-    )
-
-
 def inner_html(cfg):
     rounds = cfg["rounds"]
     newest = rounds[0]
@@ -216,24 +169,27 @@ def inner_html(cfg):
              '<span>页面每 <b>%d 分钟</b>自动重新加载 · 倒计时 <b id="cd">--:--</b> · <span id="nextat">--:--</span></span>'
              '<span style="color:#5f6878">｜ 内容生成 %s ｜ 已加密，仅持有密码者可见 · <a href="#" id="relock" style="color:#5f6878">锁定</a></span></div>'
              % (cfg.get("refresh_minutes", 15), cfg.get("generated_at", "")))
-    recent = rounds[:RECENT_ROUNDS]
-    older = rounds[RECENT_ROUNDS:]
-    p.append('<h2>最近 %d 轮</h2><div class="roundlist">' % len(recent))
-    for r in recent:
-        p.append(render_round(r))
-    p.append('</div>')
+    if newest.get("chips"):
+        p.append('<div class="bar">')
+        for c in newest["chips"]:
+            p.append('<span class="chip">%s</span>' % c)
+        p.append('</div>')
+    p.append('<div class="verdict">%s</div>' % newest.get("verdict", ""))
 
-    if older:
-        p.append('<details class="round older"><summary>查看更早 %d 轮历史</summary>'
-                 '<div class="roundlist">' % len(older))
-        for r in older:
-            p.append(render_round(r))
-        p.append('</div></details>')
+    if len(rounds) > 1:
+        p.append('<h2>最近几轮</h2><div class="hist">')
+        for r in rounds[1:]:
+            n = len(r.get("hits", []))
+            if n:
+                names = "、".join(h["sym"].replace("USDT", "") for h in r["hits"])
+                p.append('<span>%s：命中 %d 个（%s）</span>' % (r["time"], n, names))
+            else:
+                p.append('<span>%s：无命中</span>' % r["time"])
+        p.append('</div>')
 
     if hit_round:
-        p.append('<details class="round oldcards"><summary>最近一次结构化出图轮 · %s（点开看图）</summary>'
-                 % html_escape(hit_round["time"]))
-        p.append('<div class="meta" style="margin-top:12px">%s</div>' % html_escape(hit_round.get("verdict", "")))
+        p.append('<h2>最近一次命中轮 · %s</h2>' % hit_round["time"])
+        p.append('<div class="meta">%s</div>' % hit_round.get("verdict", ""))
         for h in hit_round["hits"]:
             p.append('<h2><span class="tag %s">%s</span> %s</h2>'
                      % (h["tag"].lower(), h["tag_text"], h["sym"]))
@@ -251,7 +207,6 @@ def inner_html(cfg):
                 src = b64img(os.path.join(CHARTS, fn))
                 p.append('<figure><img src="%s" alt="%s"><figcaption>%s</figcaption></figure>'
                          % (src, f["alt"], f["cap"]))
-        p.append('</details>')
 
     if cfg.get("focus"):
         p.append('<h2>固定关注</h2><div class="kv">')
@@ -262,14 +217,11 @@ def inner_html(cfg):
 
     links = archive_links()
     if links:
-        p.append('<!-- ARCHIVE_START -->')
-        p.append('<details class="round archbox"><summary>历史快照（最新 %d 个，点开选择）</summary>' % len(links))
-        p.append('<div class="archwall" style="margin-top:12px">')
+        p.append('<h2>历史快照</h2><div class="archwall">')
         p.append('<div class="aw-intro">以下为过往每轮的完整快照，点开后在弹窗输入密码即可回看那一刻的状态（密码与当前页一致）；标签横向排列、自动换行：</div>')
         for label, url in links:
             p.append('<a class="aw-link" href="%s" target="_blank" rel="noopener">%s</a>' % (url, label))
-        p.append('</div></details>')
-        p.append('<!-- ARCHIVE_END -->')
+        p.append('</div>')
 
     p.append('<footer>数据源：BnProxy 网关 → 币安 fapi（/fapi/v1/klines、/fapi/v1/ticker/24hr）。图：14×7.6 in、dpi 200、白底，1h 最近 200 根、15m 最近 192 根，EMA200 各按 500 根递推。'
              '网页内图表已重新编码为 1400px 宽 JPEG 并整体加密，仓库中不存明文图。</footer>')
