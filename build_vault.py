@@ -12,6 +12,7 @@
   python3 build_vault.py "新密码"          # 换密码
 """
 import base64, io, json, os, sys, datetime, shutil, re
+from html import escape as html_escape
 from hashlib import pbkdf2_hmac
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from PIL import Image
@@ -58,6 +59,53 @@ figcaption{color:var(--dim);font-size:13px;margin:8px 0 26px;padding-left:2px}
 .kv b{color:var(--tx)}
 .hist{color:var(--dim);font-size:13.5px;margin:8px 0 26px}
 .hist span{display:block;margin:3px 0}
+.panels{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:12px 0 24px}
+.sigpanel{min-width:0;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:10px;padding:12px 15px}
+.sigpanel h3{margin:0 0 7px;font-size:15px;line-height:1.35;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sigpanel .pb{color:#c8d0de;font-size:13.5px;line-height:1.68;white-space:pre-wrap;overflow-wrap:anywhere}
+.sigpanel .pb p{margin:6px 0}
+.sigpanel.overview{border-left-color:#9ece6a}
+.sigpanel.s{border-left-color:var(--s)}
+.sigpanel.a{border-left-color:var(--a)}
+.sigpanel.b{border-left-color:var(--b)}
+.sigpanel.d{border-left-color:#7dcfff}
+.sigpanel.v{border-left-color:#9ece6a}
+.sigpanel.os{border-left-color:#bb9af7}
+.sigpanel.ob{border-left-color:#f7768e}
+.sigpanel.near{border-left-color:#7dcfff}
+.sigpanel.other{border-left-color:#6b7280}
+.roundwall{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0 10px}
+.rpill{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:5px 10px;border:1px solid var(--line);border-radius:999px;background:#12161c;color:var(--dim);font-size:12px;line-height:1.25;text-decoration:none;white-space:nowrap;max-width:100%}
+a.rpill:hover{border-color:#3d5a99;background:#1a2336;color:#cfe0ff}
+.rpill .rt{color:var(--tx);font-weight:600}
+.rpill .rs{color:var(--dim)}
+.rpill.has{border-color:rgba(224,175,104,.42);background:rgba(224,175,104,.08)}
+.rpill.has .rs{color:#e8d3a8}
+.rpill.signal{border-color:rgba(122,162,247,.42);background:rgba(122,162,247,.08)}
+.rpill.signal .rs{color:#cfe0ff}
+.rlist{display:flex;flex-direction:column;gap:7px;margin:10px 0 12px}
+.rrow{display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:#12161c;color:var(--dim);text-decoration:none}
+a.rrow:hover{border-color:#3d5a99;background:#172033}
+.rrow.has{border-color:rgba(224,175,104,.32);background:rgba(224,175,104,.05)}
+.rrow.weak{border-color:rgba(224,175,104,.16)}
+.rrow.watch{border-color:rgba(187,154,247,.18)}
+.candtitle.weak{color:#b99a68}
+.rtime{flex:0 0 58px;color:var(--tx);font-weight:600;font-size:12.5px;line-height:1.45}
+.rtime .rd{display:block;color:#6b7280;font-size:10.5px;font-weight:400}
+.rbody{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:4px}
+.rgroup{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;font-size:12.5px;line-height:1.55}
+.rlab{flex:0 0 auto;font-weight:700;letter-spacing:.3px}
+.rlab.s{color:var(--s)}.rlab.a{color:var(--a)}.rlab.b{color:var(--b)}
+.rlab.d{color:#7dcfff}.rlab.v{color:#9ece6a}.rlab.os{color:#bb9af7}.rlab.ob{color:#f7768e}
+.rnames{color:#c8d0de;overflow-wrap:anywhere}
+.rempty{color:#8b95a7;font-size:12.5px;font-weight:600}
+.rstatus{display:inline-flex;align-items:center;color:#aab3c2;font-size:12.5px;font-weight:700}
+.rstatus.hit{color:#e8d3a8}
+.candline{padding-top:1px;border-top:1px dashed rgba(255,255,255,.07)}
+.candtitle{flex:0 0 auto;color:#7c8798;font-size:11.5px;font-weight:700}
+.oldnote{background:rgba(224,175,104,.08);border:1px solid rgba(224,175,104,.22);border-radius:9px;padding:9px 12px;color:#d8c79f;font-size:13px;line-height:1.6;margin:6px 0 14px}
+.histlink{display:inline-block;margin:2px 0 8px;color:#9db8f5;font-size:13px;text-decoration:none;border-bottom:1px solid rgba(157,184,245,.35)}
+.histnote{color:#5f6878;font-size:12.5px;margin:0 0 24px}
 .archwall{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 26px}
 .archwall .aw-intro{flex:0 0 100%;color:var(--dim);font-size:13.5px;line-height:1.6;margin-bottom:2px}
 .archwall a.aw-link{display:inline-block;padding:4px 11px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:#9db8f5;font-size:12.5px;line-height:1.6;white-space:nowrap;text-decoration:none}
@@ -158,10 +206,336 @@ def _prune_archive():
             pass
 
 
+PANEL_META = [
+    ("overview", "扫描体检 / BTC"),
+    ("s", "S · 首次回踩与远预警"),
+    ("a", "A · 爆拉回落触带"),
+    ("b", "B · 短周期反抽"),
+    ("d", "D · 压缩突破"),
+    ("v", "V · 暴跌反弹"),
+    ("os", "OS · 超卖反抽观察"),
+    ("ob", "OB · 超买 / 回踩观察"),
+    ("near", "接近门槛候选"),
+    ("other", "其他说明"),
+]
+ARCHIVE_TREE_URL = "https://github.com/%s/tree/main/archive" % REPO
+
+
+def round_datetime(r):
+    s = r.get("time", "") or ""
+    m = re.search(r"(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})", s)
+    if m:
+        try:
+            return datetime.datetime(*(int(x) for x in m.groups()))
+        except ValueError:
+            pass
+    prefix = r.get("prefix", "") or ""
+    m = re.match(r"(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})", prefix)
+    if m:
+        try:
+            return datetime.datetime(*(int(x) for x in m.groups()))
+        except ValueError:
+            pass
+    return None
+
+
+def round_short_label(r, dt=None):
+    if dt:
+        return dt.strftime("%m-%d %H:%M")
+    prefix = r.get("prefix", "")
+    if re.match(r"^\d{8}_\d{4}$", prefix):
+        return prefix[4:6] + "-" + prefix[6:8] + " " + prefix[9:11] + ":" + prefix[11:13]
+    return (r.get("time", "") or "")[5:16]
+
+
+def _last_count(patterns, text):
+    """取最后一个“N条/个”，兼容“由16条增至17条”这类换线描述。"""
+    value = None
+    for pat in patterns:
+        for m in re.finditer(pat, text, re.I | re.S):
+            try:
+                n = int(m.group(1))
+                if n >= 0:
+                    value = n
+            except (ValueError, IndexError):
+                pass
+    return value
+
+
+def _has_positive(patterns, text):
+    return any(re.search(pat, text, re.I | re.S) for pat in patterns)
+
+
+_SYMBOL_BASES = None
+
+
+def symbol_bases():
+    """从本地行情/分类数据建立币种名集合，避免把 RSI/EMA/HA 等缩写当成 ticker。"""
+    global _SYMBOL_BASES
+    if _SYMBOL_BASES is not None:
+        return _SYMBOL_BASES
+    bases = set()
+    data_dir = os.path.normpath(os.path.join(ROOT, "..", "..", "研究数据_Vision"))
+
+    def add_sym(sym):
+        base = (sym or "").replace("USDT", "").strip()
+        if base and base != "BTC":
+            bases.add(base)
+
+    files = [
+        ("class_v1.json", "dict"),
+        ("scan_v4.json", "list"),
+        ("oversold_live.json", "items"),
+        ("overbought_live.json", "items"),
+    ]
+    for fn, kind in files:
+        path = os.path.join(data_dir, fn)
+        if not os.path.exists(path):
+            continue
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+            if kind == "dict" and isinstance(data, dict):
+                for key in data.keys():
+                    add_sym(key)
+            elif kind == "list" and isinstance(data, list):
+                for item in data:
+                    if isinstance(item, dict):
+                        add_sym(item.get("sym"))
+            elif kind == "items" and isinstance(data, dict):
+                for item in data.get("items", []):
+                    if isinstance(item, dict):
+                        add_sym(item.get("sym"))
+        except (OSError, json.JSONDecodeError):
+            pass
+    _SYMBOL_BASES = bases
+    return bases
+
+
+def _clean_signal_text(text):
+    # “不是 ACT”这类排除句不能把 ACT 当成本轮命中。
+    return re.sub(r"不是[^。；\n]*?ACTUSDT[^。；\n]*", "", text or "")
+
+
+def extract_symbols(text):
+    bases = symbol_bases()
+    out = []
+    kept_chunks = []
+    for chunk in re.split(r"[。；;，,\n]+", text or ""):
+        if re.search(r"退出|未再列入|不再列入", chunk):
+            continue
+        if "ACTUSDT" in chunk and re.search(r"不是|并非|不等于", chunk):
+            continue
+        kept_chunks.append(chunk)
+    text = " ".join(kept_chunks)
+
+    def add(base):
+        base = (base or "").replace("USDT", "")
+        if base and base != "BTC" and base not in out:
+            out.append(base)
+
+    for m in re.finditer(r"(?<![A-Z0-9])([A-Z0-9]{1,15})USDT", text):
+        add(m.group(1))
+    block = {"BTC", "HOT", "WATCH", "WATCH_HOT", "HOT_NORMAL", "PB20", "PB50"}
+    for tok in re.findall(r"(?<![A-Z0-9])([A-Z][A-Z0-9]{1,14})(?![A-Z0-9])", text):
+        if tok in bases and tok not in block:
+            add(tok)
+    # O 在历史文字里常写作 “O 0.1867”（无 USDT 后缀）；单字母只在价格上下文补抓。
+    if re.search(r"(?<![A-Z0-9])O\s+\d+(?:\.\d+)?", text):
+        add("O")
+    return out
+
+
+def _category_active(code, text):
+    patterns = {
+        "S": [r"S仅", r"S为\s*[A-Z0-9]", r"S命中\s*[1-9]", r"S远预警", r"首次回踩", r"首次进带", r"首回"],
+        "A": [r"A仅", r"A为\s*[A-Z0-9]", r"A型", r"A命中\s*[1-9]", r"弱A", r"第\s*\d+\s*次触带", r"反复触带", r"触带"],
+        "B": [r"B命中\s*[1-9]", r"B型"],
+        "D": [r"D命中\s*[1-9]", r"D型"],
+        "V": [r"V命中\s*[1-9]", r"V型"],
+        "OS": [r"OS/WATCH", r"OS仍", r"OS为", r"OS换线", r"OS[:：]", r"OS深度", r"正式OS", r"超卖"],
+        "OB": [r"OB/PB", r"OB仍", r"OB为", r"PB20", r"PB50", r"WATCH_HOT", r"HOT_NORMAL", r"超买"],
+    }
+    return any(re.search(p, text, re.I | re.S) for p in patterns.get(code, []))
+
+
+def _explicit_count(code, text):
+    # 分类段落里可能同时写“由16条增至20条”，取该段最后一个“N条”作为当前值。
+    vals = [int(x) for x in re.findall(r"(\d+)\s*条", text or "")]
+    if vals:
+        return vals[-1]
+    m = re.search(rf"{code}命中\s*(\d+)", text or "")
+    return int(m.group(1)) if m else None
+
+
+def _category_segment(body, code):
+    """混合段落里只取 OS/OB 标签之后的部分，避免把前面的 V/A 标的计入。"""
+    markers = {
+        "OS": ["OS/WATCH", "OS换线", "OS仍", "OS为", "OS深度", "OS：", "OS:"],
+        "OB": ["OB/PB", "OB换线", "OB仍", "OB为", "OB：", "OB:"],
+    }.get(code, [])
+    positions = [body.find(m) for m in markers if body.find(m) >= 0]
+    if positions:
+        return body[min(positions):]
+    return body
+
+
+def round_signal_parts(r):
+    """返回最近轮次要展示的类别、计数和 ticker。"""
+    hits = r.get("hits") or []
+    if hits:
+        grouped = {}
+        for h in hits:
+            code = (h.get("tag") or "HIT").upper()
+            if code not in {"S", "A", "B", "D", "V"}:
+                code = "HIT"
+            sym = (h.get("sym") or "").replace("USDT", "")
+            grouped.setdefault(code, [])
+            if sym and sym not in grouped[code]:
+                grouped[code].append(sym)
+        order = ["S", "A", "B", "D", "V", "OS", "OB", "HIT"]
+        return [(c, len(v), v) for c in order if c in grouped for v in [grouped[c]]]
+
+    clean_verdict = _clean_signal_text(r.get("verdict", "") or "")
+    clean_chips = _clean_signal_text(" ".join(r.get("chips", []) or []))
+    text = clean_verdict + "\n" + clean_chips
+    rc = dict(r)
+    rc["verdict"] = clean_verdict
+
+    panels = extract_panels(rc)
+    panel_map = {k: body for k, _, body in panels}
+
+    def uniq(seq):
+        out = []
+        for x in seq:
+            if x and x not in out:
+                out.append(x)
+        return out
+
+    parts = []
+
+    # S/A/B/D/V 的摘要集中在顶部扫描段；按逗号/分号切开，避免同一句多个类别串名。
+    overview = panel_map.get("overview", "") or clean_verdict
+    zero_codes = set()
+    for m in re.finditer(r"([SABDV](?:[/、][SABDV])*)\s*(?:均)?为\s*0", overview):
+        zero_codes.update(re.findall(r"[SABDV]", m.group(1)))
+    for m in re.finditer(r"([SABDV])命中\s*0", overview):
+        zero_codes.add(m.group(1))
+
+    for code in ["S", "A", "B", "D", "V"]:
+        names = []
+        count = None
+        for clause in re.split(r"[。；;，,\n]+", overview):
+            if _category_active(code, clause):
+                names.extend(extract_symbols(clause))
+                cm = re.search(code + r"(?:为|命中)\s*(\d+)\s*个", clause)
+                if cm:
+                    count = int(cm.group(1))
+        names = uniq(names)
+
+        # 总述只给数量时，从对应详情段补名字；总述明确为 0 的类别不回退到旧描述。
+        if not names and code not in zero_codes and code.lower() in panel_map:
+            names = uniq(extract_symbols(panel_map[code.lower()]))
+        if count is None:
+            count = len(names)
+        if code in zero_codes:
+            continue
+        if count > 0 or names:
+            parts.append((code, max(count, len(names)), names))
+
+    # OS/OB 用专段；计数取该段最后一个“N条”，名字只取前几个用于列表预览。
+    for code, panel_key in [("OS", "os"), ("OB", "ob")]:
+        body = panel_map.get(panel_key, "")
+        if not body:
+            para_key = code.lower()
+            body = "\n\n".join(
+                p for p in re.split(r"\n\s*\n", clean_verdict)
+                if _panel_key(p) == para_key
+            )
+        if not body and _category_active(code, clean_verdict):
+            body = clean_verdict
+        body = _category_segment(body, code)
+        names = uniq(extract_symbols(body))
+        count = _explicit_count(code, body or text)
+        if count is None:
+            count = len(names)
+        if count > 0 or names:
+            parts.append((code, count, names))
+
+    order = {"S": 0, "A": 1, "B": 2, "D": 3, "V": 4, "OS": 5, "OB": 6}
+    parts.sort(key=lambda x: order.get(x[0], 9))
+    return parts
+
+
+def round_group_html(code, count, names, cap=4):
+    shown = names[:cap]
+    name_text = "、".join(html_escape(x) for x in shown)
+    if len(names) > cap or (count and count > len(names)):
+        name_text = (name_text + " 等") if name_text else "共%d个" % count
+    show_count = code in {"OS", "OB"} or (count and count > len(names)) or (count and count > 1)
+    label_text = code + (str(count) if show_count else "")
+    return (
+        '<span class="rgroup"><span class="rlab %s">%s</span>'
+        '<span class="rnames">%s</span></span>'
+        % (code.lower(), html_escape(label_text), name_text)
+    )
+
+
+def _panel_key(paragraph):
+    p = paragraph
+    if "过门槛" in p or "BTC结尾" in p or "扫描完成" in p:
+        return "overview"
+    if "近门槛" in p:
+        return "near"
+    if re.search(r"OS/WATCH|OS仍|OS为|OS换线|OS[:：]|超卖反抽|深度\]", p):
+        return "os"
+    if re.search(r"OB/PB|PB20|PB50|WATCH_HOT|HOT_NORMAL|超买", p):
+        return "ob"
+    if re.search(r"S远预警|首次回踩|首次进带|首回|回踩预警|S命中|S仅|S为", p):
+        return "s"
+    if re.search(r"A型|A命中|弱A|A仅|A为|第\s*\d+\s*次触带|反复触带|触带", p):
+        return "a"
+    if re.search(r"B型|B命中", p):
+        return "b"
+    if re.search(r"D型|D命中", p):
+        return "d"
+    if re.search(r"V型|VHEALTH|V命中", p):
+        return "v"
+    return "other"
+
+
+def extract_panels(r):
+    text = r.get("verdict", "") or ""
+    paragraphs = [x.strip() for x in re.split(r"\n\s*\n", text) if x.strip()]
+    if not paragraphs:
+        return []
+    buckets = {}
+    for p in paragraphs:
+        key = _panel_key(p)
+        buckets.setdefault(key, []).append(p)
+    panels = []
+    for key, title in PANEL_META:
+        if key in buckets:
+            panels.append((key, title, "\n\n".join(buckets[key])))
+    return panels
+
+
+def archive_url_map():
+    return {label: url for label, url in archive_links()}
+
+
+def archive_url_for_round(r, url_map):
+    prefix = r.get("prefix", "") or ""
+    if re.match(r"^\d{8}_\d{4}$", prefix):
+        label = human_label(prefix)
+    else:
+        label = human_label(ts_label(r.get("time", "")))
+    return url_map.get(label)
+
+
 def inner_html(cfg):
     rounds = cfg["rounds"]
     newest = rounds[0]
-    hit_round = next((r for r in rounds if r.get("hits")), None)
     p = [INNER_HEAD]
     p.append('<h1>%s · 最新一轮 %s</h1>' % (cfg["site_title"], newest["time"]))
     p.append('<div class="sub">%s</div>' % cfg["subtitle"])
@@ -169,44 +543,95 @@ def inner_html(cfg):
              '<span>页面每 <b>%d 分钟</b>自动重新加载 · 倒计时 <b id="cd">--:--</b> · <span id="nextat">--:--</span></span>'
              '<span style="color:#5f6878">｜ 内容生成 %s ｜ 已加密，仅持有密码者可见 · <a href="#" id="relock" style="color:#5f6878">锁定</a></span></div>'
              % (cfg.get("refresh_minutes", 15), cfg.get("generated_at", "")))
-    if newest.get("chips"):
-        p.append('<div class="bar">')
-        for c in newest["chips"]:
-            p.append('<span class="chip">%s</span>' % c)
+    panels = extract_panels(newest)
+    if panels:
+        p.append('<div class="panels">')
+        for key, title, body in panels:
+            p.append('<section class="sigpanel %s"><h3>%s</h3><div class="pb">%s</div></section>'
+                     % (key, html_escape(title), html_escape(body)))
         p.append('</div>')
-    p.append('<div class="verdict">%s</div>' % newest.get("verdict", ""))
+    else:
+        if newest.get("chips"):
+            p.append('<div class="bar">')
+            for c in newest["chips"]:
+                p.append('<span class="chip">%s</span>' % html_escape(c))
+            p.append('</div>')
+        p.append('<div class="verdict">%s</div>' % html_escape(newest.get("verdict", "")))
 
     if len(rounds) > 1:
-        p.append('<h2>最近几轮</h2><div class="hist">')
+        newest_dt = round_datetime(newest)
+        cutoff = newest_dt - datetime.timedelta(hours=24) if newest_dt else None
+        recent = []
         for r in rounds[1:]:
-            n = len(r.get("hits", []))
-            if n:
-                names = "、".join(h["sym"].replace("USDT", "") for h in r["hits"])
-                p.append('<span>%s：命中 %d 个（%s）</span>' % (r["time"], n, names))
-            else:
-                p.append('<span>%s：无命中</span>' % r["time"])
-        p.append('</div>')
+            dt = round_datetime(r)
+            if cutoff and dt and dt < cutoff:
+                break
+            if not cutoff and len(recent) >= 24:
+                break
+            recent.append((r, dt))
 
-    if hit_round:
-        p.append('<h2>最近一次命中轮 · %s</h2>' % hit_round["time"])
-        p.append('<div class="meta">%s</div>' % hit_round.get("verdict", ""))
-        for h in hit_round["hits"]:
-            p.append('<h2><span class="tag %s">%s</span> %s</h2>'
-                     % (h["tag"].lower(), h["tag_text"], h["sym"]))
-            head = h.get("head", "")
-            if head:
-                p.append('<div class="head">%s</div>' % head)
-            reson = h.get("reson", "")
-            if reson:
-                p.append('<div class="reson">%s</div>' % reson)
-            note = h.get("cls_note", "")
-            p.append('<div class="meta">币种身份：%s%s</div>' % (h["cls"], ("，" + note) if note else ""))
-            p.append('<div class="meta">%s</div>' % h.get("meta", ""))
-            for f in h.get("figs", []):
-                fn = os.path.basename(f["src"])
-                src = b64img(os.path.join(CHARTS, fn))
-                p.append('<figure><img src="%s" alt="%s"><figcaption>%s</figcaption></figure>'
-                         % (src, f["alt"], f["cap"]))
+        url_map = archive_url_map()
+        p.append('<h2>最近24小时 <span class="meta" style="margin:0">（%d轮）</span></h2>' % len(recent))
+        p.append('<div class="rlist">')
+        for r, dt in recent:
+            label = round_short_label(r, dt)
+            date_text, time_text = (label.split(" ", 1) + [""])[:2] if " " in label else ("", label)
+            parts = round_signal_parts(r)
+            tip_source = " ".join(r.get("chips", []) or []) or r.get("verdict", "") or ""
+            tip = html_escape(tip_source[:300], quote=True)
+            archive_url = archive_url_for_round(r, url_map)
+
+            formal = [x for x in parts if x[0] in {"S", "A", "B", "D", "V", "HIT"}]
+            watch = [x for x in parts if x[0] in {"OS", "OB"}]
+            structured_hit = bool(r.get("hits"))
+
+            body_lines = []
+            if structured_hit and formal:
+                body_lines.append(
+                    '<div class="rgroup"><span class="rstatus hit">命中</span>'
+                    + "".join(round_group_html(c, n, xs, 5) for c, n, xs in formal)
+                    + '</div>'
+                )
+                row_cls = "rrow has"
+            else:
+                body_lines.append('<div class="rgroup"><span class="rempty">无命中</span></div>')
+                row_cls = "rrow empty"
+                if formal:
+                    weak_groups = "".join(round_group_html(c, n, xs, 5) for c, n, xs in formal)
+                    body_lines.append(
+                        '<div class="rgroup candline"><span class="candtitle weak">弱记录</span>'
+                        + weak_groups
+                        + '</div>'
+                    )
+                    row_cls = "rrow weak"
+
+            if watch:
+                watch_groups = "".join(
+                    round_group_html(c, n, xs, {"OB": 3, "OS": 4}.get(c, 4))
+                    for c, n, xs in watch
+                )
+                body_lines.append(
+                    '<div class="rgroup candline"><span class="candtitle">观察候选</span>'
+                    + watch_groups
+                    + '</div>'
+                )
+                if not formal:
+                    row_cls = "rrow watch"
+
+            body = "".join(body_lines)
+
+            time_html = '<span class="rd">%s</span>%s' % (
+                html_escape(date_text), html_escape(time_text))
+            inner = '<div class="rtime">%s</div><div class="rbody">%s</div>' % (time_html, body)
+            if archive_url:
+                p.append('<a class="%s" href="%s" target="_blank" rel="noopener" title="%s">%s</a>'
+                         % (row_cls, html_escape(archive_url, quote=True), tip, inner))
+            else:
+                p.append('<div class="%s" title="%s">%s</div>' % (row_cls, tip, inner))
+        p.append('</div>')
+        p.append('<a class="histlink" href="%s" target="_blank" rel="noopener">更早轮次 / GitHub 历史快照目录 →</a>'
+                 % html_escape(ARCHIVE_TREE_URL, quote=True))
+        p.append('<p class="histnote">“弱记录”是远预警、反复触带、弱反抽或低健康度候选，不等于确认命中；OS/OB 是超卖、超买回踩观察候选，也不是买入或做空指令。只有达到出图/确认条件的结构化信号才在首行显示“命中”。</p>')
 
     if cfg.get("focus"):
         p.append('<h2>固定关注</h2><div class="kv">')
