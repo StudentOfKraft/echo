@@ -207,14 +207,14 @@ def _prune_archive():
 
 
 PANEL_META = [
-    ("overview", "扫描体检 / BTC"),
-    ("s", "S · 首次回踩与远预警"),
-    ("a", "A · 爆拉回落触带"),
-    ("b", "B · 短周期反抽"),
-    ("d", "D · 压缩突破"),
-    ("v", "V · 暴跌反弹"),
-    ("os", "OS · 超卖反抽观察"),
-    ("ob", "OB · 超买 / 回踩观察"),
+    ("overview", "扫描体检 / 执行口径"),
+    ("s", "S · 首次回踩与远预警（历史形态）"),
+    ("a", "A · 爆拉回落触带（历史形态）"),
+    ("b", "B · 短周期反抽（历史形态）"),
+    ("d", "D · 压缩突破（历史形态）"),
+    ("v", "V · 暴跌反弹（历史形态）"),
+    ("os", "OS严格 · 七连阴 + 空头排列"),
+    ("ob", "OB严格 · 七连阳 + 多头排列"),
     ("near", "接近门槛候选"),
     ("other", "其他说明"),
 ]
@@ -287,6 +287,7 @@ def symbol_bases():
         ("scan_v4.json", "list"),
         ("oversold_live.json", "items"),
         ("overbought_live.json", "items"),
+        ("strict_trend_live.json", "items"),
     ]
     for fn, kind in files:
         path = os.path.join(data_dir, fn)
@@ -414,6 +415,21 @@ def round_signal_parts(r):
 
     parts = []
 
+    # 新严格扫描器可直接写入按周期计次的摘要，避免大段 ticker 被正则去重或误计。
+    explicit_parts = r.get("signal_parts")
+    if explicit_parts:
+        for item in explicit_parts:
+            try:
+                code, count, names = item
+                if code in {"OS", "OB"} and (count or names):
+                    parts.append((code, int(count or len(names)), list(names or [])))
+            except (TypeError, ValueError):
+                continue
+        if parts:
+            order = {"S": 0, "A": 1, "B": 2, "D": 3, "V": 4, "OS": 5, "OB": 6}
+            parts.sort(key=lambda x: order.get(x[0], 9))
+            return parts
+
     # S/A/B/D/V 的摘要集中在顶部扫描段；按逗号/分号切开，避免同一句多个类别串名。
     overview = panel_map.get("overview", "") or clean_verdict
     zero_codes = set()
@@ -483,13 +499,13 @@ def round_group_html(code, count, names, cap=4):
 
 def _panel_key(paragraph):
     p = paragraph
-    if "过门槛" in p or "BTC结尾" in p or "扫描完成" in p:
+    if any(k in p for k in ("扫描体检", "执行口径", "过门槛", "BTC结尾", "扫描完成", "新口径首扫")):
         return "overview"
     if "近门槛" in p:
         return "near"
-    if re.search(r"OS/WATCH|OS仍|OS为|OS换线|OS[:：]|超卖反抽|深度\]", p):
+    if re.search(r"OS严格|OS/WATCH|OS仍|OS为|OS换线|OS[:：]|超卖反抽|超卖严格|深度\]", p):
         return "os"
-    if re.search(r"OB/PB|PB20|PB50|WATCH_HOT|HOT_NORMAL|超买", p):
+    if re.search(r"OB严格|OB/PB|OB仍|OB为|OB换线|OB[:：]|PB20|PB50|WATCH_HOT|HOT_NORMAL|超买", p):
         return "ob"
     if re.search(r"S远预警|首次回踩|首次进带|首回|回踩预警|S命中|S仅|S为", p):
         return "s"
@@ -538,7 +554,7 @@ def inner_html(cfg):
     newest = rounds[0]
     p = [INNER_HEAD]
     p.append('<h1>%s · 最新一轮 %s</h1>' % (cfg["site_title"], newest["time"]))
-    p.append('<div class="sub">%s</div>' % cfg["subtitle"])
+    p.append('<div class="sub">%s</div>' % html_escape(cfg.get("subtitle", "")))
     p.append('<div class="live"><span class="dot"></span>'
              '<span>页面每 <b>%d 分钟</b>自动重新加载 · 倒计时 <b id="cd">--:--</b> · <span id="nextat">--:--</span></span>'
              '<span style="color:#5f6878">｜ 内容生成 %s ｜ 已加密，仅持有密码者可见 · <a href="#" id="relock" style="color:#5f6878">锁定</a></span></div>'
