@@ -89,6 +89,9 @@ a.rrow:hover{border-color:#3d5a99;background:#172033}
 .rrow.has{border-color:rgba(224,175,104,.32);background:rgba(224,175,104,.05)}
 .rrow.weak{border-color:rgba(224,175,104,.16)}
 .rrow.watch{border-color:rgba(187,154,247,.18)}
+.rrow.legacy{border-color:rgba(107,114,128,.16);background:#11141a}
+.rulebadge{flex:0 0 auto;font-size:10.5px;line-height:1;padding:3px 6px;border-radius:5px;border:1px solid var(--line);color:var(--dim);background:#12161c;font-weight:700}
+.rulebadge.old{color:#8b95a7}
 .candtitle.weak{color:#b99a68}
 .rtime{flex:0 0 58px;color:var(--tx);font-weight:600;font-size:12.5px;line-height:1.45}
 .rtime .rd{display:block;color:#6b7280;font-size:10.5px;font-weight:400}
@@ -575,66 +578,71 @@ def inner_html(cfg):
         p.append('<div class="verdict">%s</div>' % html_escape(newest.get("verdict", "")))
 
     if len(rounds) > 1:
-        newest_dt = round_datetime(newest)
-        cutoff = newest_dt - datetime.timedelta(hours=24) if newest_dt else None
-        recent = []
-        for r in rounds[1:]:
-            dt = round_datetime(r)
-            if cutoff and dt and dt < cutoff:
-                break
-            if not cutoff and len(recent) >= 24:
-                break
-            recent.append((r, dt))
+        # 固定展示顶部最新轮之后的最近12个历史轮次，不再按24小时截断。
+        recent = [(r, round_datetime(r)) for r in rounds[1:13]]
 
         url_map = archive_url_map()
-        p.append('<h2>最近24小时 <span class="meta" style="margin:0">（%d轮）</span></h2>' % len(recent))
+        p.append('<h2>最近12轮 <span class="meta" style="margin:0">（不含顶部最新一轮）</span></h2>')
         p.append('<div class="rlist">')
         for r, dt in recent:
             label = round_short_label(r, dt)
             date_text, time_text = (label.split(" ", 1) + [""])[:2] if " " in label else ("", label)
-            parts = round_signal_parts(r)
             tip_source = " ".join(r.get("chips", []) or []) or r.get("verdict", "") or ""
             tip = html_escape(tip_source[:300], quote=True)
             archive_url = archive_url_for_round(r, url_map)
 
-            formal = [x for x in parts if x[0] in {"S", "A", "B", "D", "V", "HIT"}]
-            watch = [x for x in parts if x[0] in {"OS", "OB"}]
-            structured_hit = bool(r.get("hits"))
+            is_strict_round = bool(r.get("signal_parts"))
+            is_legacy = (not is_strict_round) and (r.get("prefix", "") < "20261228_1851")
 
-            body_lines = []
-            if structured_hit and formal:
-                body_lines.append(
-                    '<div class="rgroup"><span class="rstatus hit">命中</span>'
-                    + "".join(round_group_html(c, n, xs, 5) for c, n, xs in formal)
-                    + '</div>'
+            if is_legacy:
+                body = (
+                    '<div class="rgroup"><span class="rulebadge old">旧口径归档</span>'
+                    '<span class="rnames">S/A/B/D/V 与旧版 OS/OB 明细见完整快照</span></div>'
                 )
-                row_cls = "rrow has"
+                row_cls = "rrow legacy"
             else:
-                body_lines.append('<div class="rgroup"><span class="rempty">无命中</span></div>')
-                row_cls = "rrow empty"
-                if formal:
-                    weak_groups = "".join(round_group_html(c, n, xs, 5) for c, n, xs in formal)
+                parts = round_signal_parts(r)
+                formal = [x for x in parts if x[0] in {"S", "A", "B", "D", "V", "HIT"}]
+                watch = [x for x in parts if x[0] in {"OS", "OB"}]
+                structured_hit = bool(r.get("hits"))
+
+                body_lines = []
+                if structured_hit and formal:
                     body_lines.append(
-                        '<div class="rgroup candline"><span class="candtitle weak">弱记录</span>'
-                        + weak_groups
+                        '<div class="rgroup"><span class="rstatus hit">命中</span>'
+                        + "".join(round_group_html(c, n, xs, 5) for c, n, xs in formal)
                         + '</div>'
                     )
-                    row_cls = "rrow weak"
+                    row_cls = "rrow has"
+                else:
+                    if not watch:
+                        body_lines.append('<div class="rgroup"><span class="rempty">无命中</span></div>')
+                    row_cls = "rrow empty"
+                    if formal:
+                        weak_groups = "".join(round_group_html(c, n, xs, 5) for c, n, xs in formal)
+                        body_lines.append(
+                            '<div class="rgroup candline"><span class="candtitle weak">弱记录</span>'
+                            + weak_groups
+                            + '</div>'
+                        )
+                        row_cls = "rrow weak"
 
-            if watch:
-                watch_groups = "".join(
-                    round_group_html(c, n, xs, {"OB": 3, "OS": 4}.get(c, 4))
-                    for c, n, xs in watch
-                )
-                body_lines.append(
-                    '<div class="rgroup candline"><span class="candtitle">观察候选</span>'
-                    + watch_groups
-                    + '</div>'
-                )
-                if not formal:
-                    row_cls = "rrow watch"
+                if watch:
+                    watch_groups = "".join(
+                        round_group_html(c, n, xs, {"OB": 3, "OS": 4}.get(c, 4))
+                        for c, n, xs in watch
+                    )
+                    watch_label = "严格信号" if is_strict_round else "观察候选"
+                    body_lines.append(
+                        '<div class="rgroup candline"><span class="candtitle">%s</span>'
+                        % watch_label
+                        + watch_groups
+                        + '</div>'
+                    )
+                    if not formal:
+                        row_cls = "rrow watch"
 
-            body = "".join(body_lines)
+                body = "".join(body_lines)
 
             time_html = '<span class="rd">%s</span>%s' % (
                 html_escape(date_text), html_escape(time_text))
@@ -647,7 +655,7 @@ def inner_html(cfg):
         p.append('</div>')
         p.append('<a class="histlink" href="%s" target="_blank" rel="noopener">更早轮次 / GitHub 历史快照目录 →</a>'
                  % html_escape(ARCHIVE_TREE_URL, quote=True))
-        p.append('<p class="histnote">“弱记录”是远预警、反复触带、弱反抽或低健康度候选，不等于确认命中；OS/OB 是超卖、超买回踩观察候选，也不是买入或做空指令。只有达到出图/确认条件的结构化信号才在首行显示“命中”。</p>')
+        p.append('<p class="histnote">2026-12-28 18:51 起为三周期严格 OS/OB 口径；更早轮次在本列表中仅作旧口径归档入口，S/A/B/D/V 与旧版 OS/OB 明细需点进对应快照。严格 OS/OB 只是趋势极值观察，不是买入、卖出或做空指令。</p>')
 
     if cfg.get("focus"):
         p.append('<h2>固定关注</h2><div class="kv">')
