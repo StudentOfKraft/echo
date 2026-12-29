@@ -57,6 +57,33 @@ figcaption{color:var(--dim);font-size:13px;margin:8px 0 18px;padding-left:2px}
 .chartgrid{display:flex;flex-direction:column;gap:12px;margin:12px 0 24px}
 .chartgrid figure{margin:0;background:#12161c;border:1px solid var(--line);border-radius:12px;padding:8px}
 .chartgrid figcaption{margin:8px 4px 2px}
+.tcards{display:flex;flex-direction:column;gap:18px;margin:14px 0 28px}
+.tcard{min-width:0;background:#12161c;border:1px solid var(--line);border-left:4px solid var(--line);border-radius:14px;padding:14px}
+.tcard.os{border-left-color:#bb9af7}
+.tcard.ob{border-left-color:#f7768e}
+.tc-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.tc-title{margin:0;font-size:18px;line-height:1.35;color:var(--tx)}
+.tc-title small{display:block;font-size:12.5px;color:var(--dim);font-weight:400;margin-top:2px}
+.tc-badge{flex:0 0 auto;border-radius:999px;padding:6px 11px;font-size:12.5px;font-weight:700;border:1px solid var(--line);background:#171a21;color:var(--dim)}
+.tc-badge.no{color:#ffd0d6;background:rgba(247,118,142,.12);border-color:rgba(247,118,142,.42)}
+.tc-badge.watch{color:#f3d9a4;background:rgba(224,175,104,.12);border-color:rgba(224,175,104,.42)}
+.tc-badge.ok{color:#c9f2d8;background:rgba(158,206,106,.12);border-color:rgba(158,206,106,.42)}
+.tc-metrics{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
+.mchip{border:1px solid var(--line);background:#0f1218;border-radius:8px;padding:5px 8px;font-size:12.5px;color:#c8d0de;line-height:1.35}
+.mchip b{color:var(--tx)}
+.tc-facts{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:10px 0}
+.fact{min-width:0;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);border-radius:9px;padding:9px 10px;font-size:14px;line-height:1.62;color:#c8d0de;overflow-wrap:anywhere}
+.fact b{display:block;color:var(--dim);font-size:12px;font-weight:700;margin-bottom:2px}
+.fact.warn{border-color:rgba(224,175,104,.28);background:rgba(224,175,104,.07)}
+.fact.risk{border-color:rgba(247,118,142,.25);background:rgba(247,118,142,.07)}
+.evalbox{border-radius:10px;padding:11px 12px;margin:10px 0 8px;font-size:14px;line-height:1.65;border:1px solid var(--line);background:var(--card);color:var(--tx)}
+.evalbox b{display:block;font-size:12.5px;margin-bottom:3px;color:var(--dim)}
+.evalbox.no{border-color:rgba(247,118,142,.42);background:rgba(247,118,142,.10)}
+.evalbox.watch{border-color:rgba(224,175,104,.42);background:rgba(224,175,104,.10)}
+.evalbox.ok{border-color:rgba(158,206,106,.42);background:rgba(158,206,106,.10)}
+.scoreline{color:var(--dim);font-size:12.5px;line-height:1.55;margin:0 0 12px}
+.tcard .chartgrid{margin:10px 0 0}
+.tcard .chartgrid figcaption{font-size:12.5px}
 .kv{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 20px;font-size:14px;margin:10px 0 26px}
 .kv div{margin:5px 0}
 .kv b{color:var(--tx)}
@@ -141,59 +168,179 @@ def b64img(path, width=1400, quality=82):
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-def latest_chart_html(prefix):
-    """只嵌入当前轮次由15m领先门选出的三周期图；旧轮图留在各自归档HTML。"""
-    if not prefix or not re.match(r"^\d{8}_\d{4}$", prefix):
-        return ""
-    paths = glob.glob(os.path.join(CHARTS, f"{prefix}_*_*_strict.png"))
-    interval_order = {"15m": 0, "1h": 1, "4h": 2}
-    sym_order = {}
-    live_path = os.path.normpath(os.path.join(ROOT, "..", "..", "研究数据_Vision", "strict_trend_live.json"))
+def _fmt_g(v):
     try:
-        with open(live_path, encoding="utf-8") as f:
-            live = json.load(f)
-        expected_asof = f"{prefix[0:4]}-{prefix[4:6]}-{prefix[6:8]} {prefix[9:11]}:{prefix[11:13]}"
-        if live.get("asof") == expected_asof:
-            for item in live.get("items", []):
-                if item.get("interval") == "15m":
-                    base = (item.get("sym") or "").replace("USDT", "")
-                    if base and base not in sym_order:
-                        sym_order[base] = len(sym_order)
-    except (OSError, json.JSONDecodeError):
-        pass
+        return f"{float(v):.6g}"
+    except (TypeError, ValueError):
+        return "—"
 
-    def chart_key(path):
+
+def _fmt_f(v, nd=1):
+    try:
+        return f"{float(v):.{nd}f}"
+    except (TypeError, ValueError):
+        return "—"
+
+
+def _chart_map(prefix):
+    out = {}
+    for path in glob.glob(os.path.join(CHARTS, f"{prefix}_*_*_strict.png")):
         parts = os.path.basename(path)[:-4].split("_")
-        sym = parts[2] if len(parts) >= 5 else os.path.basename(path)
-        interval = parts[3] if len(parts) >= 5 else ""
-        return sym_order.get(sym, 999), interval_order.get(interval, 9), sym, path
+        if len(parts) >= 5:
+            sym, interval = parts[2], parts[3]
+            out[(sym, interval)] = path
+    return out
 
-    paths = sorted(set(paths), key=chart_key)
-    if not paths:
+
+def _chart_figure(prefix, sym, interval, path):
+    uri = b64img(path, width=1000, quality=70)
+    caption = f"{sym} · {interval} · {prefix[9:11]}:{prefix[11:13]} 已收盘口径"
+    if interval == "15m":
+        caption += " · 15m领先信号"
+    else:
+        caption += " · 高周期对照（未严格达标也保留）"
+    return (
+        '<figure><img loading="lazy" src="%s" alt="%s %s 严格趋势图">'
+        '<figcaption>%s</figcaption></figure>'
+        % (uri, html_escape(sym), html_escape(interval), html_escape(caption))
+    )
+
+
+def _fact(label, value, cls=""):
+    return '<div class="fact %s"><b>%s</b>%s</div>' % (
+        html_escape(cls), html_escape(label), html_escape(str(value))
+    )
+
+
+def _metric(label, value):
+    return '<span class="mchip">%s <b>%s</b></span>' % (
+        html_escape(label), html_escape(str(value))
+    )
+
+
+def _tone_badge(tone):
+    if tone == "ok":
+        return "ok", "可列观察候选"
+    if tone == "no":
+        return "no", "只观察/不追"
+    return "watch", "谨慎观察"
+
+
+def _signal_card(prefix, card, files):
+    sym = card.get("sym", "?")
+    side = card.get("side", "")
+    tone, badge = _tone_badge(card.get("tone"))
+    metrics = "".join([
+        _metric("收盘", _fmt_g(card.get("close"))),
+        _metric("HA", f"{card.get('ha_dir', '')}{card.get('ha_run', '?')}根"),
+        _metric("RSI14", _fmt_f(card.get("rsi"), 1)),
+        _metric("距EMA10", f"{_fmt_f(card.get('dist_ema10_pct'), 2)}%"),
+        _metric("24h额", f"{_fmt_f(card.get('qvM'), 1)}M"),
+        _metric("收盘K", card.get("close_time", "")[-5:] if card.get("close_time") else "—"),
+    ])
+
+    br = card.get("breadth") or {}
+    rs = card.get("resonance") or {}
+    br_cls = "risk" if br.get("tone") == "veto" else ("warn" if br.get("tone") == "watch" else "")
+    rs_cls = "risk" if rs.get("tone") == "risk" else ""
+    facts = "".join([
+        _fact("标的性质", card.get("nature", "—")),
+        _fact("市值与资产档", card.get("cap", "—")),
+        _fact("挂牌 / 可吃性", f"{card.get('listing', '—')}；规则档：{card.get('eat', '—')}"),
+        _fact(f"盘口广度：{br.get('label', '—')}", br.get("detail", "—"), br_cls),
+        _fact(f"BTC共振：{rs.get('label', '—')}", rs.get("detail", "—"), rs_cls),
+        _fact("周期确认", card.get("higher", "—")),
+    ])
+
+    score_line = ""
+    if card.get("score") is not None:
+        reasons = "、".join(card.get("score_reasons") or [])
+        score_line = (
+            '<p class="scoreline">历史参与健康度：<b>%s/10 · %s</b>%s。'
+            "该分数只汇总市值、广度、共振与挂牌结构，不构成下单建议。</p>"
+            % (
+                html_escape(_fmt_f(card.get("score"), 1)),
+                html_escape(str(card.get("score_verdict") or "")),
+                html_escape(("（" + reasons + "）") if reasons else ""),
+            )
+        )
+
+    figures = []
+    for interval in ("15m", "1h", "4h"):
+        path = files.get((sym, interval))
+        if path:
+            figures.append(_chart_figure(prefix, sym, interval, path))
+    if not figures:
         return ""
 
+    return f"""
+<section class="tcard {html_escape(side.lower())}">
+  <div class="tc-head">
+    <h3 class="tc-title">{html_escape(sym)} · 15m {html_escape(side)} 领先信号
+      <small>{prefix[0:4]}-{prefix[4:6]}-{prefix[6:8]} {prefix[9:11]}:{prefix[11:13]} 已收盘口径</small>
+    </h3>
+    <span class="tc-badge {tone}">{html_escape(badge)}</span>
+  </div>
+  <div class="tc-metrics">{metrics}</div>
+  <div class="tc-facts">{facts}</div>
+  <div class="evalbox {tone}">
+    <b>参与评估 / 能不能吃这段肉</b>
+    {html_escape(card.get("decision", "谨慎观察"))}
+  </div>
+  {score_line}
+  <div class="chartgrid">{''.join(figures)}</div>
+</section>
+"""
+
+
+def _flat_chart_html(prefix, files):
+    interval_order = {"15m": 0, "1h": 1, "4h": 2}
+    paths = sorted(files.values(), key=lambda p: (
+        interval_order.get(os.path.basename(p).split("_")[3], 9), os.path.basename(p)
+    ))
     figures = []
     for path in paths:
         parts = os.path.basename(path)[:-4].split("_")
-        sym = (parts[2] if len(parts) >= 5 else "CHART").replace("USDT", "")
+        sym = parts[2] if len(parts) >= 5 else "CHART"
         interval = parts[3] if len(parts) >= 5 else ""
-        uri = b64img(path, width=1000, quality=70)
-        caption = f"{sym} · {interval} · {prefix[9:11]}:{prefix[11:13]} 收盘口径"
-        if interval == "15m":
-            caption += " · 15m领先信号"
-        else:
-            caption += " · 高周期对照（未严格达标也保留）"
-        figures.append(
-            '<figure><img loading="lazy" src="%s" alt="%s %s 严格趋势图">'
-            '<figcaption>%s</figcaption></figure>'
-            % (uri, html_escape(sym), html_escape(interval), html_escape(caption))
-        )
+        figures.append(_chart_figure(prefix, sym, interval, path))
+    if not figures:
+        return ""
+    return '<div class="chartgrid">%s</div>' % "".join(figures)
+
+
+def latest_chart_html(prefix, newest=None):
+    """每个15m领先标的：上方评估框，下方15m/1h/4h对照图。"""
+    if not prefix or not re.match(r"^\d{8}_\d{4}$", prefix):
+        return ""
+    files = _chart_map(prefix)
+    if not files:
+        return ""
+
+    cards = ((newest or {}).get("chart_cards") or []) if isinstance(newest, dict) else []
+    body = []
+    used = set()
+    for card in cards:
+        sym = card.get("sym")
+        if any((sym, iv) in files for iv in ("15m", "1h", "4h")):
+            html = _signal_card(prefix, card, files)
+            if html:
+                body.append(html)
+                used.add(sym)
+
+    # 兼容旧轮次：没有结构化评估卡时，仍按时间顺序平铺图片。
+    if not body:
+        flat = _flat_chart_html(prefix, files)
+        if not flat:
+            return ""
+        body.append(flat)
 
     return (
-        '<h2>本轮信号图 <span class="meta" style="margin:0">15m领先 → 1h / 4h对照</span></h2>'
+        '<h2>本轮信号标的评估与对照图 <span class="meta" style="margin:0">评估框 → 15m / 1h / 4h</span></h2>'
         '<p class="meta">仅展开本轮15m严格命中的标的；1h/4h即使未完全达标也保留对照。'
-        '图中只作趋势极值观察，不是买入、卖出或做空建议。</p>'
-        '<div class="chartgrid">%s</div>' % "".join(figures)
+        '市值未实测时不编数；TradFi需核对底层交易时段与价差。'
+        '严格OS/OB只是趋势极值观察，不是买入、卖出或做空建议。</p>'
+        '<div class="tcards">%s</div>' % "".join(body)
     )
 
 
@@ -636,7 +783,7 @@ def inner_html(cfg):
             p.append('</div>')
         p.append('<div class="verdict">%s</div>' % html_escape(newest.get("verdict", "")))
 
-    charts_html = latest_chart_html(newest.get("prefix", ""))
+    charts_html = latest_chart_html(newest.get("prefix", ""), newest)
     if charts_html:
         p.append(charts_html)
 
