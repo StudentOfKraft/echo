@@ -236,11 +236,13 @@ def _chart_map(prefix):
     return out
 
 
-def _chart_figure(prefix, sym, interval, path):
+def _chart_figure(prefix, sym, interval, path, primary_interval=None):
     uri = b64img(path, width=1000, quality=70)
     caption = f"{sym} · {interval} · {prefix[9:11]}:{prefix[11:13]} 已收盘口径"
-    if interval == "15m":
-        caption += " · 15m领先信号"
+    if primary_interval and interval == primary_interval:
+        caption += " · 本轮主触发周期"
+    elif primary_interval == "4h" or (primary_interval == "1h" and interval == "15m"):
+        caption += " · 低周期对照（未严格达标也保留）"
     else:
         caption += " · 高周期对照（未严格达标也保留）"
     return (
@@ -314,17 +316,19 @@ def _signal_card(prefix, card, files):
     detail_html = f'<div class="tc-facts">{facts}</div>{score_line}'
 
     figures = []
-    for interval in ("15m", "1h", "4h"):
+    for interval in ("1h", "15m", "4h"):
         path = files.get((sym, interval))
         if path:
-            figures.append(_chart_figure(prefix, sym, interval, path))
+            figures.append(_chart_figure(
+                prefix, sym, interval, path, card.get("interval")
+            ))
     if not figures:
         return ""
 
     return f"""
 <section class="tcard {html_escape(side.lower())}" id="chart-{html_escape(sym)}">
   <div class="tc-head">
-    <h3 class="tc-title">{html_escape(sym)} · 15m {html_escape(side)} 领先信号
+    <h3 class="tc-title">{html_escape(sym)} · {html_escape(card.get("interval", ""))} {html_escape(side)} 信号与多周期对照
       <small>{prefix[0:4]}-{prefix[4:6]}-{prefix[6:8]} {prefix[9:11]}:{prefix[11:13]} 已收盘口径</small>
     </h3>
     <span class="tc-badge {tone}">{html_escape(badge)}</span>
@@ -483,7 +487,7 @@ def hit_cards_html(prefix, newest):
         return ""
     files = _chart_map(prefix) if prefix and re.match(r"^\d{8}_\d{4}$", prefix) else {}
     out = [
-        '<h2>全部触发标的 <span class="meta">一币一框；默认只显示摘要，点开详情，15m标的可跳图</span></h2>'
+        '<h2>全部保留标的 <span class="meta">一币一框；默认只显示摘要，点开详情，有图可跳转</span></h2>'
     ]
     for side, title in (("OS", "OS严格 · 七连阴 + 空头排列"), ("OB", "OB严格 · 七连阳 + 多头排列")):
         side_cards = [c for c in cards if c.get("side") == side]
@@ -492,7 +496,7 @@ def hit_cards_html(prefix, newest):
         out.append(f'<section class="hitgroup {side.lower()}">')
         out.append(f'<h3>{html_escape(title)} <span class="hitcount">{len(side_cards)}个标的（按币去重）</span></h3>')
         for card in side_cards:
-            has_chart = (card.get("sym"), "15m") in files
+            has_chart = any((card.get("sym"), iv) in files for iv in ("1h", "15m", "4h"))
             out.append(_hit_card_html(card, has_chart=has_chart))
         out.append('</section>')
     filtered_html = filtered_hits_html(newest)
@@ -528,8 +532,9 @@ def latest_chart_html(prefix, newest=None):
         body.append(flat)
 
     return (
-        '<h2>15m领先标的对照图 <span class="meta" style="margin:0">摘要常显，完整评估可展开</span></h2>'
-        '<p class="meta">仅展开本轮15m严格命中的标的；1h/4h即使未完全达标也保留对照。'
+        '<h2>保留标的多周期对照图 <span class="meta" style="margin:0">1h → 15m → 4h</span></h2>'
+        '<p class="meta">只给中市值以上/厚额加密标的与全部TradFi出图；出局名单不批量出图。'
+        '非主触发周期即使未严格达标也保留对照。'
         '市值未实测时不编数；TradFi需核对底层交易时段与价差。'
         '严格OS/OB只是趋势极值观察，不是买入、卖出或做空建议。</p>'
         '<div class="tcards">%s</div>' % "".join(body)
