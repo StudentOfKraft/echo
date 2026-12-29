@@ -5,13 +5,13 @@
 - 内容（文字 + 图表）整体用 AES-256-GCM 加密，密钥由密码经 PBKDF2-SHA256 派生。
 - 仓库里只有密文，没有明文 HTML、也没有明文 PNG。
 - 浏览器首次输入密码后，把派生密钥存 localStorage；之后每次自动刷新都免密直接解密。
-- 页面本身每 15 分钟自动重新加载。
+- 页面本身每 60 分钟自动重新加载。
 
 用法：
   python3 build_vault.py                 # 使用默认密码
   python3 build_vault.py "新密码"          # 换密码
 """
-import base64, io, json, os, sys, datetime, shutil, re
+import base64, glob, io, json, os, sys, datetime, shutil, re
 from html import escape as html_escape
 from hashlib import pbkdf2_hmac
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -53,7 +53,10 @@ h2{font-size:19px;margin:34px 0 4px;display:flex;align-items:center;gap:10px;fle
 .reson b{color:var(--tx);font-weight:600}
 figure{margin:0 0 10px}
 img{width:100%;max-width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:10px;background:#fff}
-figcaption{color:var(--dim);font-size:13px;margin:8px 0 26px;padding-left:2px}
+figcaption{color:var(--dim);font-size:13px;margin:8px 0 18px;padding-left:2px}
+.chartgrid{display:flex;flex-direction:column;gap:12px;margin:12px 0 24px}
+.chartgrid figure{margin:0;background:#12161c;border:1px solid var(--line);border-radius:12px;padding:8px}
+.chartgrid figcaption{margin:8px 4px 2px}
 .kv{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 20px;font-size:14px;margin:10px 0 26px}
 .kv div{margin:5px 0}
 .kv b{color:var(--tx)}
@@ -136,6 +139,62 @@ def b64img(path, width=1400, quality=82):
     buf = io.BytesIO()
     im.save(buf, "JPEG", quality=quality, optimize=True, progressive=True)
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+def latest_chart_html(prefix):
+    """只嵌入当前轮次由15m领先门选出的三周期图；旧轮图留在各自归档HTML。"""
+    if not prefix or not re.match(r"^\d{8}_\d{4}$", prefix):
+        return ""
+    paths = glob.glob(os.path.join(CHARTS, f"{prefix}_*_*_strict.png"))
+    interval_order = {"15m": 0, "1h": 1, "4h": 2}
+    sym_order = {}
+    live_path = os.path.normpath(os.path.join(ROOT, "..", "..", "研究数据_Vision", "strict_trend_live.json"))
+    try:
+        with open(live_path, encoding="utf-8") as f:
+            live = json.load(f)
+        expected_asof = f"{prefix[0:4]}-{prefix[4:6]}-{prefix[6:8]} {prefix[9:11]}:{prefix[11:13]}"
+        if live.get("asof") == expected_asof:
+            for item in live.get("items", []):
+                if item.get("interval") == "15m":
+                    base = (item.get("sym") or "").replace("USDT", "")
+                    if base and base not in sym_order:
+                        sym_order[base] = len(sym_order)
+    except (OSError, json.JSONDecodeError):
+        pass
+
+    def chart_key(path):
+        parts = os.path.basename(path)[:-4].split("_")
+        sym = parts[2] if len(parts) >= 5 else os.path.basename(path)
+        interval = parts[3] if len(parts) >= 5 else ""
+        return sym_order.get(sym, 999), interval_order.get(interval, 9), sym, path
+
+    paths = sorted(set(paths), key=chart_key)
+    if not paths:
+        return ""
+
+    figures = []
+    for path in paths:
+        parts = os.path.basename(path)[:-4].split("_")
+        sym = (parts[2] if len(parts) >= 5 else "CHART").replace("USDT", "")
+        interval = parts[3] if len(parts) >= 5 else ""
+        uri = b64img(path, width=1000, quality=70)
+        caption = f"{sym} · {interval} · {prefix[9:11]}:{prefix[11:13]} 收盘口径"
+        if interval == "15m":
+            caption += " · 15m领先信号"
+        else:
+            caption += " · 高周期对照（未严格达标也保留）"
+        figures.append(
+            '<figure><img loading="lazy" src="%s" alt="%s %s 严格趋势图">'
+            '<figcaption>%s</figcaption></figure>'
+            % (uri, html_escape(sym), html_escape(interval), html_escape(caption))
+        )
+
+    return (
+        '<h2>本轮信号图 <span class="meta" style="margin:0">15m领先 → 1h / 4h对照</span></h2>'
+        '<p class="meta">仅展开本轮15m严格命中的标的；1h/4h即使未完全达标也保留对照。'
+        '图中只作趋势极值观察，不是买入、卖出或做空建议。</p>'
+        '<div class="chartgrid">%s</div>' % "".join(figures)
+    )
 
 
 def ts_label(time_str):
@@ -561,7 +620,7 @@ def inner_html(cfg):
     p.append('<div class="live"><span class="dot"></span>'
              '<span>页面每 <b>%d 分钟</b>自动重新加载 · 倒计时 <b id="cd">--:--</b> · <span id="nextat">--:--</span></span>'
              '<span style="color:#5f6878">｜ 内容生成 %s ｜ 已加密，仅持有密码者可见 · <a href="#" id="relock" style="color:#5f6878">锁定</a></span></div>'
-             % (cfg.get("refresh_minutes", 15), cfg.get("generated_at", "")))
+             % (cfg.get("refresh_minutes", 60), cfg.get("generated_at", "")))
     panels = extract_panels(newest)
     if panels:
         p.append('<div class="panels">')
@@ -577,8 +636,20 @@ def inner_html(cfg):
             p.append('</div>')
         p.append('<div class="verdict">%s</div>' % html_escape(newest.get("verdict", "")))
 
-    if len(rounds) > 1:
-        # 固定展示顶部最新轮之后的最近12个历史轮次，不再按24小时截断。
+    charts_html = latest_chart_html(newest.get("prefix", ""))
+    if charts_html:
+        p.append(charts_html)
+
+    # 2026-12-29 09:xx 用户要求：看板默认只展开最新一轮，不再铺最近12轮；旧轮走归档。
+    p.append('<h2>历史轮次</h2>')
+    p.append('<a class="histlink" href="%s" target="_blank" rel="noopener">GitHub 历史快照目录 →</a>'
+             % html_escape(ARCHIVE_TREE_URL, quote=True))
+    p.append('<p class="histnote">当前页只展开最新一轮；每轮完整文字与图表仍保存在对应归档快照中。'
+             '2026-12-28 18:51 前为旧口径，S/A/B/D/V 与旧版 OS/OB 明细需点进对应快照。'
+             '严格 OS/OB 只是趋势极值观察，不是买入、卖出或做空指令。</p>')
+
+    if False:
+        # 旧“最近12轮”列表暂时停用；保留渲染代码以便后续按需恢复。
         recent = [(r, round_datetime(r)) for r in rounds[1:13]]
 
         url_map = archive_url_map()
@@ -761,6 +832,7 @@ def main():
     with open(os.path.join(ROOT, "rounds.json"), encoding="utf-8") as f:
         cfg = json.load(f)
     cfg["generated_at"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M CST")
+    cfg["refresh_minutes"] = 60
 
     archived = archive_previous(cfg)
 
@@ -769,7 +841,7 @@ def main():
     ct = AESGCM(key).encrypt(IV, html_inner.encode(), None)
     ct_b64 = base64.b64encode(ct).decode()
 
-    secs = int(cfg.get("refresh_minutes", 15)) * 60
+    secs = int(cfg.get("refresh_minutes", 60)) * 60
     js = (SHELL_JS.replace("__SALT__", base64.b64encode(SALT).decode())
                    .replace("__IV__", base64.b64encode(IV).decode())
                    .replace("__ITER__", str(ITER))
