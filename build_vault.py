@@ -82,6 +82,39 @@ figcaption{color:var(--dim);font-size:13px;margin:8px 0 18px;padding-left:2px}
 .evalbox.watch{border-color:rgba(224,175,104,.42);background:rgba(224,175,104,.10)}
 .evalbox.ok{border-color:rgba(158,206,106,.42);background:rgba(158,206,106,.10)}
 .scoreline{color:var(--dim);font-size:12.5px;line-height:1.55;margin:0 0 12px}
+details.more{border-top:1px solid var(--line);margin:8px 0 4px}
+details.more>summary{cursor:pointer;min-height:42px;display:flex;align-items:center;color:var(--dim);font-size:13px;font-weight:700;list-style:none}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::after{content:"展开";margin-left:auto;color:#9bbbf4;font-weight:600}
+details.more[open]>summary::after{content:"收起"}
+.hitgroups{display:flex;flex-direction:column;gap:18px;margin:12px 0 26px}
+.hitgroup{min-width:0}
+.hitgroup>h3{font-size:17px;margin:16px 0 8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hitgroup.os>h3{color:#d7c7ff}
+.hitgroup.ob>h3{color:#ffc2cb}
+.hitcount{font-size:12px;color:var(--dim);font-weight:500}
+details.hcard{min-width:0;background:#12161c;border:1px solid var(--line);border-left:4px solid var(--line);border-radius:13px;margin:9px 0;padding:0 12px}
+details.hcard.os{border-left-color:#bb9af7}
+details.hcard.ob{border-left-color:#f7768e}
+details.hcard>summary{list-style:none;cursor:pointer;min-height:44px;padding:11px 0;display:flex;flex-direction:column;gap:7px}
+details.hcard>summary::-webkit-details-marker{display:none}
+.hit-top{display:flex;align-items:flex-start;justify-content:space-between;gap:9px;flex-wrap:wrap}
+.hit-title{font-size:16px;font-weight:700;line-height:1.35;color:var(--tx)}
+.hit-title small{display:block;font-size:11.5px;color:var(--dim);font-weight:500;margin-top:2px}
+.hit-chev{flex:0 0 auto;border:1px solid var(--line);border-radius:999px;padding:4px 9px;font-size:12px;color:#9bbbf4;background:rgba(155,187,244,.08)}
+.hit-rows{display:flex;flex-wrap:wrap;gap:6px}
+.hit-row{border:1px solid var(--line);background:#0f1218;border-radius:8px;padding:5px 8px;font-size:12.5px;line-height:1.35;color:#c8d0de}
+.hit-row b{color:var(--tx)}
+.hit-oneline{font-size:13px;line-height:1.55;color:#b8c1d1;overflow-wrap:anywhere}
+.hit-decision{border-radius:9px;padding:8px 10px;font-size:13.5px;line-height:1.55;border:1px solid var(--line);background:var(--card);color:var(--tx)}
+.hit-decision.no{border-color:rgba(247,118,142,.38);background:rgba(247,118,142,.09)}
+.hit-decision.watch{border-color:rgba(224,175,104,.38);background:rgba(224,175,104,.09)}
+.hit-decision.ok{border-color:rgba(158,206,106,.38);background:rgba(158,206,106,.09)}
+.hit-detail{border-top:1px solid var(--line);padding:10px 0 12px;display:flex;flex-direction:column;gap:8px}
+.hit-detail .fact{font-size:13.5px}
+.hit-chartlink{display:inline-flex;align-items:center;min-height:42px;padding:8px 12px;border-radius:10px;border:1px solid rgba(125,207,255,.35);background:rgba(125,207,255,.09);color:#a9dcff;font-size:13.5px;font-weight:700;text-decoration:none;margin-top:2px}
+.rawtext{margin:10px 0 24px}
+.rawtext>summary{cursor:pointer;color:var(--dim);font-size:13px;min-height:40px}
 .tcard .chartgrid{margin:10px 0 0}
 .tcard .chartgrid figcaption{font-size:12.5px}
 .kv{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 20px;font-size:14px;margin:10px 0 26px}
@@ -243,12 +276,14 @@ def _signal_card(prefix, card, files):
     rs = card.get("resonance") or {}
     br_cls = "risk" if br.get("tone") == "veto" else ("warn" if br.get("tone") == "watch" else "")
     rs_cls = "risk" if rs.get("tone") == "risk" else ""
+    axis_name = rs.get("axis") or "BTC"
+    res_label = rs.get("label", "—")
     facts = "".join([
         _fact("标的性质", card.get("nature", "—")),
         _fact("市值与资产档", card.get("cap", "—")),
         _fact("挂牌 / 可吃性", f"{card.get('listing', '—')}；规则档：{card.get('eat', '—')}"),
         _fact(f"盘口广度：{br.get('label', '—')}", br.get("detail", "—"), br_cls),
-        _fact(f"BTC共振：{rs.get('label', '—')}", rs.get("detail", "—"), rs_cls),
+        _fact(f"{axis_name}共振", f"{res_label}；{rs.get('detail', '—')}", rs_cls),
         _fact("周期确认", card.get("higher", "—")),
     ])
 
@@ -265,6 +300,8 @@ def _signal_card(prefix, card, files):
             )
         )
 
+    detail_html = f'<div class="tc-facts">{facts}</div>{score_line}'
+
     figures = []
     for interval in ("15m", "1h", "4h"):
         path = files.get((sym, interval))
@@ -274,7 +311,7 @@ def _signal_card(prefix, card, files):
         return ""
 
     return f"""
-<section class="tcard {html_escape(side.lower())}">
+<section class="tcard {html_escape(side.lower())}" id="chart-{html_escape(sym)}">
   <div class="tc-head">
     <h3 class="tc-title">{html_escape(sym)} · 15m {html_escape(side)} 领先信号
       <small>{prefix[0:4]}-{prefix[4:6]}-{prefix[6:8]} {prefix[9:11]}:{prefix[11:13]} 已收盘口径</small>
@@ -282,12 +319,14 @@ def _signal_card(prefix, card, files):
     <span class="tc-badge {tone}">{html_escape(badge)}</span>
   </div>
   <div class="tc-metrics">{metrics}</div>
-  <div class="tc-facts">{facts}</div>
   <div class="evalbox {tone}">
     <b>参与评估 / 能不能吃这段肉</b>
     {html_escape(card.get("decision", "谨慎观察"))}
   </div>
-  {score_line}
+  <details class="more">
+    <summary>展开性质、盘口、共振与健康分</summary>
+    {detail_html}
+  </details>
   <div class="chartgrid">{''.join(figures)}</div>
 </section>
 """
@@ -307,6 +346,108 @@ def _flat_chart_html(prefix, files):
     if not figures:
         return ""
     return '<div class="chartgrid">%s</div>' % "".join(figures)
+
+
+def _hit_row_html(row):
+    iv = html_escape(str(row.get("interval", "")))
+    ha = f"{html_escape(str(row.get('ha_dir', '')))}{html_escape(str(row.get('ha_run', '?')))}"
+    return (
+        f'<span class="hit-row"><b>{iv}</b> HA{ha} '
+        f'RSI{_fmt_f(row.get("rsi"), 1)} '
+        f'距EMA10 {_fmt_f(row.get("dist_ema10_pct"), 2)}% '
+        f'额{_fmt_f(row.get("qvM"), 0)}M</span>'
+    )
+
+
+def _hit_card_html(card, has_chart=False):
+    sym = card.get("sym", "?")
+    side = card.get("side", "")
+    tone, badge = _tone_badge(card.get("tone"))
+    rows = "".join(_hit_row_html(r) for r in card.get("rows") or [])
+    br = card.get("breadth") or {}
+    rs = card.get("resonance") or {}
+    axis_name = rs.get("axis") or ("对应市场" if card.get("listing") == "TradFi" else "BTC")
+    res_label = rs.get("label", "—")
+    res_oneline = res_label
+    if any(word in str(res_label) for word in ("未测", "待接入", "不足")):
+        res_oneline = f"{axis_name}{res_label}"
+    oneline = (
+        f"{card.get('short_nature', '—')}；"
+        f"广度{br.get('label', '—')}；"
+        f"{res_oneline}"
+    )
+
+    period_text = "；".join(
+        f"{r.get('interval', '')}：{r.get('higher', '—')}"
+        for r in card.get("rows") or []
+    )
+    evidence = "；".join(card.get("evidence") or [])
+    score_line = ""
+    if card.get("score") is not None:
+        reasons = "、".join(card.get("score_reasons") or [])
+        score_line = _fact(
+            "历史参与健康度",
+            f"{_fmt_f(card.get('score'), 1)}/10 · {card.get('score_verdict', '')}"
+            + (f"（{reasons}）" if reasons else ""),
+        )
+
+    detail = "".join([
+        _fact("标的性质", card.get("nature", "—")),
+        _fact("市值与资产档", card.get("cap", "—")),
+        _fact("挂牌 / 可吃性", f"{card.get('listing', '—')}；规则档：{card.get('eat', '—')}"),
+        _fact(f"盘口广度：{br.get('label', '—')}", br.get("detail", "—"),
+              "risk" if br.get("tone") == "veto" else ("warn" if br.get("tone") == "watch" else "")),
+        _fact(f"{axis_name}共振", f"{res_label}；{rs.get('detail', '—')}",
+              "risk" if rs.get("tone") == "risk" else ""),
+        _fact("周期确认", period_text or "—"),
+        score_line,
+        _fact("完整计算依据", evidence or "—"),
+    ])
+    chart_link = (
+        f'<a class="hit-chartlink" href="#chart-{html_escape(sym)}">↓ 跳到 {html_escape(sym)} 三周期图</a>'
+        if has_chart else ""
+    )
+    close_time = ""
+    if card.get("rows"):
+        close_time = str(card["rows"][0].get("close_time", ""))[-5:]
+
+    return f"""
+<details class="hcard {html_escape(side.lower())}">
+  <summary>
+    <span class="hit-top">
+      <span class="hit-title">{html_escape(sym)} · {html_escape(card.get('intervals', ''))} {html_escape(side)}
+        <small>收盘K {html_escape(close_time or '—')} · 点开看完整评估</small>
+      </span>
+      <span class="tc-badge {tone}">{html_escape(badge)}</span>
+    </span>
+    <span class="hit-rows">{rows}</span>
+    <span class="hit-oneline">{html_escape(oneline)}</span>
+    <span class="hit-decision {tone}">{html_escape(card.get("decision", "谨慎观察"))}</span>
+  </summary>
+  <div class="hit-detail">{detail}{chart_link}</div>
+</details>
+"""
+
+
+def hit_cards_html(prefix, newest):
+    cards = ((newest or {}).get("hit_cards") or []) if isinstance(newest, dict) else []
+    if not cards:
+        return ""
+    files = _chart_map(prefix) if prefix and re.match(r"^\d{8}_\d{4}$", prefix) else {}
+    out = [
+        '<h2>全部触发标的 <span class="meta">一币一框；默认只显示摘要，点开详情，15m标的可跳图</span></h2>'
+    ]
+    for side, title in (("OS", "OS严格 · 七连阴 + 空头排列"), ("OB", "OB严格 · 七连阳 + 多头排列")):
+        side_cards = [c for c in cards if c.get("side") == side]
+        if not side_cards:
+            continue
+        out.append(f'<section class="hitgroup {side.lower()}">')
+        out.append(f'<h3>{html_escape(title)} <span class="hitcount">{len(side_cards)}个标的（按币去重）</span></h3>')
+        for card in side_cards:
+            has_chart = (card.get("sym"), "15m") in files
+            out.append(_hit_card_html(card, has_chart=has_chart))
+        out.append('</section>')
+    return "".join(out)
 
 
 def latest_chart_html(prefix, newest=None):
@@ -336,7 +477,7 @@ def latest_chart_html(prefix, newest=None):
         body.append(flat)
 
     return (
-        '<h2>本轮信号标的评估与对照图 <span class="meta" style="margin:0">评估框 → 15m / 1h / 4h</span></h2>'
+        '<h2>15m领先标的对照图 <span class="meta" style="margin:0">摘要常显，完整评估可展开</span></h2>'
         '<p class="meta">仅展开本轮15m严格命中的标的；1h/4h即使未完全达标也保留对照。'
         '市值未实测时不编数；TradFi需核对底层交易时段与价差。'
         '严格OS/OB只是趋势极值观察，不是买入、卖出或做空建议。</p>'
@@ -769,6 +910,9 @@ def inner_html(cfg):
              '<span style="color:#5f6878">｜ 内容生成 %s ｜ 已加密，仅持有密码者可见 · <a href="#" id="relock" style="color:#5f6878">锁定</a></span></div>'
              % (cfg.get("refresh_minutes", 60), cfg.get("generated_at", "")))
     panels = extract_panels(newest)
+    if newest.get("hit_cards"):
+        # 全量明细改由可折叠币种卡承载，避免OS/OB长文本把图表压到很下面。
+        panels = [(k, t, b) for k, t, b in panels if k not in {"os", "ob"}]
     if panels:
         p.append('<div class="panels">')
         for key, title, body in panels:
@@ -783,9 +927,20 @@ def inner_html(cfg):
             p.append('</div>')
         p.append('<div class="verdict">%s</div>' % html_escape(newest.get("verdict", "")))
 
+    hits_html = hit_cards_html(newest.get("prefix", ""), newest)
+    if hits_html:
+        p.append(hits_html)
+
     charts_html = latest_chart_html(newest.get("prefix", ""), newest)
     if charts_html:
         p.append(charts_html)
+
+    if newest.get("verdict"):
+        p.append(
+            '<details class="rawtext"><summary>展开原始文字轮报</summary>'
+            '<div class="verdict">%s</div></details>'
+            % html_escape(newest.get("verdict", ""))
+        )
 
     # 2026-12-29 09:xx 用户要求：看板默认只展开最新一轮，不再铺最近12轮；旧轮走归档。
     p.append('<h2>历史轮次</h2>')
