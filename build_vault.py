@@ -113,6 +113,17 @@ details.hcard>summary::-webkit-details-marker{display:none}
 .hit-detail{border-top:1px solid var(--line);padding:10px 0 12px;display:flex;flex-direction:column;gap:8px}
 .hit-detail .fact{font-size:13.5px}
 .hit-chartlink{display:inline-flex;align-items:center;min-height:42px;padding:8px 12px;border-radius:10px;border:1px solid rgba(125,207,255,.35);background:rgba(125,207,255,.09);color:#a9dcff;font-size:13.5px;font-weight:700;text-decoration:none;margin-top:2px}
+.chart-idline{margin:0 0 10px;padding:9px 11px;border-left:3px solid rgba(125,207,255,.55);background:rgba(125,207,255,.07);border-radius:0 9px 9px 0;color:#d7e6f5;font-size:13.5px;line-height:1.5}
+.filteredbox{margin:12px 0 18px;border:1px dashed rgba(160,170,190,.35);background:rgba(255,255,255,.025);border-radius:13px;padding:0 12px}
+.filteredbox>summary{cursor:pointer;list-style:none;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:10px;color:#c6cedb;font-weight:750;font-size:14px}
+.filteredbox>summary::-webkit-details-marker{display:none}
+.filteredbox[open]>summary{border-bottom:1px solid var(--line);margin-bottom:10px}
+.filtered-group{margin:8px 0 12px}
+.filtered-group h4{margin:8px 0 6px;font-size:13.5px;color:var(--dim)}
+.filtered-line{padding:7px 0;border-bottom:1px solid rgba(255,255,255,.055);font-size:13px;line-height:1.5;color:#b9c2d0}
+.filtered-line:last-child{border-bottom:0}
+.filtered-line b{color:var(--tx)}
+.filtered-reason{color:#9faabb}
 .rawtext{margin:10px 0 24px}
 .rawtext>summary{cursor:pointer;color:var(--dim);font-size:13px;min-height:40px}
 .tcard .chartgrid{margin:10px 0 0}
@@ -319,6 +330,7 @@ def _signal_card(prefix, card, files):
     <span class="tc-badge {tone}">{html_escape(badge)}</span>
   </div>
   <div class="tc-metrics">{metrics}</div>
+  <div class="chart-idline">{html_escape(card.get("identity") or card.get("short_nature") or "资产属性待核")}</div>
   <div class="evalbox {tone}">
     <b>参与评估 / 能不能吃这段肉</b>
     {html_escape(card.get("decision", "谨慎观察"))}
@@ -376,6 +388,8 @@ def _hit_card_html(card, has_chart=False):
         f"广度{br.get('label', '—')}；"
         f"{res_oneline}"
     )
+    if card.get("session"):
+        oneline += f"；{card['session']}"
 
     period_text = "；".join(
         f"{r.get('interval', '')}：{r.get('higher', '—')}"
@@ -429,6 +443,40 @@ def _hit_card_html(card, has_chart=False):
 """
 
 
+def filtered_hits_html(newest):
+    items = ((newest or {}).get("filtered_hits") or []) if isinstance(newest, dict) else []
+    if not items:
+        return ""
+    groups = {"OS": [], "OB": []}
+    for card in items:
+        groups.setdefault(card.get("side", "OS"), []).append(card)
+
+    parts = [
+        '<details class="filteredbox"><summary>'
+        f'<span>出局名单：仍符合严格OS/OB，但暂不详细聊/不出图（{len(items)}个）</span>'
+        '<span>展开</span></summary>'
+    ]
+    for side, title in (("OS", "OS"), ("OB", "OB")):
+        side_items = groups.get(side) or []
+        if not side_items:
+            continue
+        parts.append(f'<div class="filtered-group"><h4>{title} · {len(side_items)}个</h4>')
+        for card in side_items:
+            rows = "".join(_hit_row_html(r) for r in card.get("rows") or [])
+            parts.append(
+                '<div class="filtered-line">'
+                f'<b>{html_escape(card.get("sym", "?"))}</b> '
+                f'{html_escape(card.get("intervals", ""))} {side}'
+                f'<div class="hit-rows">{rows}</div>'
+                f'<div class="filtered-reason">出局原因：{html_escape(card.get("reason", "—"))}</div>'
+                f'<div class="filtered-reason">{html_escape(card.get("identity") or card.get("short_nature", "—"))}</div>'
+                '</div>'
+            )
+        parts.append('</div>')
+    parts.append('</details>')
+    return "".join(parts)
+
+
 def hit_cards_html(prefix, newest):
     cards = ((newest or {}).get("hit_cards") or []) if isinstance(newest, dict) else []
     if not cards:
@@ -447,6 +495,9 @@ def hit_cards_html(prefix, newest):
             has_chart = (card.get("sym"), "15m") in files
             out.append(_hit_card_html(card, has_chart=has_chart))
         out.append('</section>')
+    filtered_html = filtered_hits_html(newest)
+    if filtered_html:
+        out.append(filtered_html)
     return "".join(out)
 
 
