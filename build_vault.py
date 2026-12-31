@@ -328,7 +328,7 @@ def _signal_card(prefix, card, files):
     return f"""
 <section class="tcard {html_escape(side.lower())}" id="chart-{html_escape(sym)}">
   <div class="tc-head">
-    <h3 class="tc-title">{html_escape(sym)} · {html_escape(card.get("interval", ""))} {html_escape(side)} 信号与多周期对照
+    <h3 class="tc-title">{html_escape(sym)} · {html_escape(card.get("interval", ""))} {html_escape(side)} 信号图
       <small>{prefix[0:4]}-{prefix[4:6]}-{prefix[6:8]} {prefix[9:11]}:{prefix[11:13]} 已收盘口径</small>
     </h3>
     <span class="tc-badge {tone}">{html_escape(badge)}</span>
@@ -422,7 +422,7 @@ def _hit_card_html(card, has_chart=False):
         _fact("完整计算依据", evidence or "—"),
     ])
     chart_link = (
-        f'<a class="hit-chartlink" href="#chart-{html_escape(sym)}">↓ 跳到 {html_escape(sym)} 三周期图</a>'
+        f'<a class="hit-chartlink" href="#chart-{html_escape(sym)}">↓ 跳到 {html_escape(sym)} 4h信号图</a>'
         if has_chart else ""
     )
     close_time = ""
@@ -532,9 +532,9 @@ def latest_chart_html(prefix, newest=None):
         body.append(flat)
 
     return (
-        '<h2>保留标的多周期对照图 <span class="meta" style="margin:0">1h → 15m → 4h</span></h2>'
+        '<h2>保留标的信号图 <span class="meta" style="margin:0">4h 主周期</span></h2>'
         '<p class="meta">只给中市值以上/厚额加密标的与全部TradFi出图；出局名单不批量出图。'
-        '非主触发周期即使未严格达标也保留对照。'
+        '本轮为4h单一周期口径。'
         '市值未实测时不编数；TradFi需核对底层交易时段与价差。'
         '严格OS/OB只是趋势极值观察，不是买入、卖出或做空建议。</p>'
         '<div class="tcards">%s</div>' % "".join(body)
@@ -1101,7 +1101,7 @@ def inner_html(cfg):
             p.append('<a class="aw-link" href="%s" target="_blank" rel="noopener">%s</a>' % (url, label))
         p.append('</div>')
 
-    p.append('<footer>数据源：BnProxy 网关 → 币安 fapi（/fapi/v1/klines、/fapi/v1/ticker/24hr）。图：14×7.6 in、dpi 200、白底，1h 最近 200 根、15m 最近 192 根，EMA200 各按 500 根递推。'
+    p.append('<footer>数据源：BnProxy 网关 → 币安 fapi（/fapi/v1/klines、/fapi/v1/ticker/24hr）。图：白底 dpi200，4h 最近 120 根，EMA 用前 period 根 SMA 种子、≥600 根已收盘K线判五线排列。'
              '网页内图表已重新编码为 1400px 宽 JPEG 并整体加密，仓库中不存明文图。</footer>')
     p.append('</div>')
     return "\n".join(p)
